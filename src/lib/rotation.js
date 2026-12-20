@@ -113,3 +113,29 @@ export function wouldReplace(dayState, assign) {
   return Object.entries(assign).filter(([sid, eid]) => dayState.assignments?.[sid] && dayState.assignments[sid] !== eid).length;
 }
 
+
+// Three-way merge of the shared rotation, used when two devices saved at nearly the same time.
+//   base   = the copy this device last agreed on with the server
+//   local  = this device's copy (with its unsent edits)
+//   server = the newest copy on the server
+// Each CELL (station + date + seat) is merged on its own: a cell I changed keeps my value, a cell I did not change takes the
+// server's value, and a cell BOTH of us changed takes the server's value (the earlier save wins, same rule as everywhere else).
+// So someone at Station 22 and someone at Station 23 never overwrite each other.
+export function mergeRotations(base, local, server) {
+  const B = normalizeRotations(base).doc.byStation, L = normalizeRotations(local).doc.byStation, S = normalizeRotations(server).doc.byStation;
+  const out = {}; let collided = false;
+  const stations = new Set([...Object.keys(B), ...Object.keys(L), ...Object.keys(S)]);
+  stations.forEach((st) => {
+    const dates = new Set([...Object.keys(B[st] || {}), ...Object.keys(L[st] || {}), ...Object.keys(S[st] || {})]);
+    dates.forEach((dt) => {
+      const slots = new Set([...Object.keys(B[st]?.[dt] || {}), ...Object.keys(L[st]?.[dt] || {}), ...Object.keys(S[st]?.[dt] || {})]);
+      slots.forEach((sl) => {
+        const b = B[st]?.[dt]?.[sl] ?? null, l = L[st]?.[dt]?.[sl] ?? null, sv = S[st]?.[dt]?.[sl] ?? null;
+        const v = l === b ? sv : sv === b ? l : sv;
+        if (l !== b && sv !== b && l !== sv) collided = true; // we both changed this seat to different people: the server's choice wins, and the user is told
+        if (v) { out[st] = out[st] || {}; out[st][dt] = out[st][dt] || {}; out[st][dt][sl] = v; }
+      });
+    });
+  });
+  return { doc: { v: 2, byStation: out }, collided };
+}

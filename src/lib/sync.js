@@ -1,9 +1,11 @@
+import { mergeRotations } from "./rotation.js";
 // ─── SHARED DATA SYNC ───────────────────────────────────────────────────────────
 // Plain-language summary:
 //  * The app still saves everything on the device first. Sync is an extra copy in a shared database.
 //  * Every saved item (roster, rotations, each unit's board ...) has a revision number on the server.
 //  * A device only sends a change if it started from the newest revision. If someone else saved first,
 //    their version wins and this device is told ("conflict"), so nothing is silently overwritten.
+//    The rotation is the exception: it is merged seat by seat, so two stations editing at once keep both edits.
 //  * View passcode = this device only reads. Edit passcode = reads and writes.
 //  * If the network is down, changes are kept on the device and sent when it comes back.
 // The database side is docs/shared-setup.sql (two locked functions: hhfd_pull and hhfd_push).
@@ -11,6 +13,7 @@ const P = "hhfd_v3_";
 export const SYNC_KEYS = ["roster", "vacancies", "stations", "thresholds", "duties", "weekly", "anchor", "rules", "absences", "rotations",
   ...["1", "2", "3"].flatMap((u) => [`today_u${u}`, `planner_u${u}`])];
 const CFG = "hhfd_sync_cfg", REVS = "hhfd_sync_revs", DIRTY = "hhfd_sync_dirty", ROLE = "hhfd_sync_role", DEV = "hhfd_sync_device";
+const BASE = "hhfd_sync_base_rotations"; // the last rotation copy this device agreed on with the server (needed to merge)
 const POLL_MS = 20000, DEBOUNCE_MS = 700, RETRY_MS = 15000, TIMEOUT_MS = 12000;
 
 const rd = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -100,7 +103,7 @@ export async function pullNow() {
     for (const row of r.rows) {
       if (!SYNC_KEYS.includes(row.k)) continue;
       if (dirty.has(row.k) && r.role === "edit") continue;       // my own unsent change: the push will sort it out
-      wr(P + row.k, row.v); revs[row.k] = row.rev; changed.push(row.k);
+      wr(P + row.k, row.v); revs[row.k] = row.rev; changed.push(row.k); if (row.k === "rotations") wr(BASE, row.v);
     }
     wr(REVS, revs);
     setStatus({ state: "live", role: r.role, lastSync: Date.now(), error: "" });
@@ -123,13 +126,19 @@ export function markDirty(keys) {
   const d = new Set(rd(DIRTY, [])); keys.forEach((k) => SYNC_KEYS.includes(k) && d.add(k)); wr(DIRTY, [...d]); setStatus({});
 }
 async function flushAll() { for (const k of rd(DIRTY, [])) await flush(k); }
-async function flush(k) {
+async function flush(k, depth = 0) {
   const cfg = getConfig(); if (!cfg || (status.role || rd(ROLE, null)) !== "edit") return;
   const raw = localStorage.getItem(P + k); if (raw == null) { clearDirty(k); return; }
   try {
     const revs = rd(REVS, {});
     const r = await rpc(cfg, "hhfd_push", { p_code: cfg.code, p_k: k, p_v: JSON.parse(raw), p_base: revs[k] || 0, p_who: deviceName() });
-    if (r.ok) { revs[k] = r.rev; wr(REVS, revs); clearDirty(k); setStatus({ state: "live", lastSync: Date.now(), error: "" }); return; }
+    if (r.ok) { revs[k] = r.rev; wr(REVS, revs); if (k === "rotations") wr(BASE, JSON.parse(raw)); clearDirty(k); setStatus({ state: "live", lastSync: Date.now(), error: "" }); return; }
+    if (r.error === "conflict" && k === "rotations" && depth < 3) {   // the rotation merges cell by cell, so nobody's edit is lost
+      const m = mergeRotations(rd(BASE, null), JSON.parse(raw), r.v);
+      wr(P + k, m.doc); revs[k] = r.rev; wr(REVS, revs); wr(BASE, r.v);
+      dataSubs.forEach((f) => f([k], m.collided ? { conflict: true, merged: true } : { merged: true }));
+      return flush(k, depth + 1);
+    }
     if (r.error === "conflict") {            // someone saved first: their version wins, and we say so
       wr(P + k, r.v); revs[k] = r.rev; wr(REVS, revs); clearDirty(k);
       setStatus({ state: "live", error: "" }); dataSubs.forEach((f) => f([k], { conflict: true })); return;
@@ -144,7 +153,7 @@ function clearDirty(k) { wr(DIRTY, rd(DIRTY, []).filter((x) => x !== k)); setSta
 
 // ── first-time choices (always explicit; never automatic)
 export function adoptRemote(probeResult, role) {            // "Load shared data onto this device"
-  const revs = {}; probeResult.rows.forEach((row) => { if (SYNC_KEYS.includes(row.k)) { wr(P + row.k, row.v); revs[row.k] = row.rev; } });
+  const revs = {}; probeResult.rows.forEach((row) => { if (SYNC_KEYS.includes(row.k)) { wr(P + row.k, row.v); revs[row.k] = row.rev; if (row.k === "rotations") wr(BASE, row.v); } });
   wr(REVS, revs); wr(DIRTY, []);
   const onServer = new Set(probeResult.rows.map((r) => r.k));
   const localOnly = SYNC_KEYS.filter((k) => !onServer.has(k) && localStorage.getItem(P + k) != null);
@@ -156,7 +165,7 @@ export async function uploadLocal(cfg, probeResult) {       // "Replace shared d
   for (const k of SYNC_KEYS) {
     const raw = localStorage.getItem(P + k); if (raw == null) continue;
     const r = await rpc(cfg, "hhfd_push", { p_code: cfg.code, p_k: k, p_v: JSON.parse(raw), p_base: revs[k] || 0, p_who: deviceName() });
-    if (r.ok) revs[k] = r.rev; else failed.push(k + ": " + r.error);
+    if (r.ok) { revs[k] = r.rev; if (k === "rotations") wr(BASE, JSON.parse(raw)); } else failed.push(k + ": " + r.error);
   }
   wr(REVS, revs); wr(DIRTY, []);
   return failed;

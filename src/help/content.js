@@ -65,6 +65,8 @@ export const SECTIONS = [
       "A ⚠ in a cell means that person does not hold the cert the seat asks for, or is entered in two seats on the same date. It is only a heads-up. Show 10 more shifts adds rows further ahead, and Show shifts starting lets you jump to any date.",
       "Copy Table and Export CSV give you the table for other programs. Print makes a one-page sheet. Clear this table removes every entry for that station on that unit's shifts.",
       "On the Today tab or a Planner day, 📋 Fill from rotation seats the people entered for that date. It asks first if it would replace someone already seated. Absent people are seated but not counted on duty, and anyone without the cert is seated, and both get a ⚠ on the seat and in a short report. Seats the rotation does not mention are left alone.",
+      "Each station keeps its own rotation. Next to the Fill button is a station chooser: pick one station and the button fills only that station's seats (the numbers show how many seats are entered for each), or leave it on All stations. Station 23 can enter and fill its rotation without Station 22 having to do anything.",
+      "When shared data is on, the rotation is a shared, living document: an entry made on one device shows up on the others within about 20 seconds. If two people edit different seats at nearly the same time, both edits are kept. If two people change the SAME seat at the same time, the earlier save wins and the other person is told.",
       "A rotation is a plan to see where people may be on future dates. It does not replace ESO Rosters. When shared data is on, only the edit passcode can change rotations.",
     ],
   },

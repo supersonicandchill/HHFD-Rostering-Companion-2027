@@ -98,11 +98,27 @@ const VIEW = "view-pass-12345", EDIT = "edit-pass-67890";
   // ── conflict: C edits rotation from a stale base after A saved first
   await setCell(A, "Duck"); await sleep(1800);
   check((await serverCell()) === idOf("Duck"), "A's second edit is on the server");
-  await click(C, "Rotations"); await sleep(300);
-  await setCell(C, "Zoidberg"); await sleep(2200);
+  await click(C, "Rotations"); await sleep(300); await click(C, "^Unit 2$"); await sleep(300);
+  await C.select(`select[data-cell="${cellKey}"]`, idOf("Zoidberg")); await sleep(2200);   // the SAME seat A just changed
   check((await serverCell()) === idOf("Duck"), "C's stale edit did NOT overwrite A's newer save");
   check(/Someone else saved first/.test(await txt(C)), "C is told someone else saved first");
   check((await cellOn(C)) === idOf("Duck"), "C now holds the newer version");
+
+  // ── two people edit DIFFERENT seats at nearly the same time (Station 22 and Station 23 officers): nobody's edit is lost
+  const nth = async (p, i) => p.evaluate((i) => document.querySelectorAll("select[data-cell]")[i].dataset.cell, i);
+  const setNth = async (p, i, name) => { const k = await nth(p, i); await p.select(`select[data-cell="${k}"]`, idOf(name)); return k; };
+  const srvAt = async (k) => { const [d, sl] = k.split("|"); return (await srv.db.query("select v #>> $1::text[] c from public.hhfd_data where k='rotations'", [`{byStation,s22,${d},${sl}}`])).rows[0]?.c; };
+  await sleep(14500);   // let the earlier notice clear
+  await click(A, "Rotations"); await sleep(300);
+  const kA = await setNth(A, 1, "Hibbert"); await sleep(1800);
+  check((await srvAt(kA)) === idOf("Hibbert"), "A's edit to seat 2 is on the server");
+  const kC = await setNth(C, 2, "Pickles"); await sleep(3500);   // C has not polled yet, so its copy is stale
+  check((await srvAt(kA)) === idOf("Hibbert") && (await srvAt(kC)) === idOf("Pickles"), "C's edit to a DIFFERENT seat merged in: the server holds both edits");
+  const cRot = await ls(C, "hhfd_v3_rotations").then((r) => r.byStation.s22);
+  const [dA, sA] = kA.split("|"), [dC, sC] = kC.split("|");
+  check(cRot[dA][sA] === idOf("Hibbert") && cRot[dC][sC] === idOf("Pickles"), "C's own screen shows both edits");
+  check(!/Someone else saved first/.test(await txt(C)), "no 'someone else saved first' warning, because nothing was lost");
+  await sync(A); check((await ls(A, "hhfd_v3_rotations")).byStation.s22[dC][sC] === idOf("Pickles"), "A receives C's edit after its next sync");
 
   // ── offline: server down, A edits, comes back
   srv.state.down = true; await setCell(A, "Zoidberg"); await sleep(2500);

@@ -94,17 +94,23 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
   }
 
   // ── Fill from rotation: seats the people typed in on the Rotations tab for THIS date. Only when tapped.
-  const rot = useMemo(()=> rotationDoc && rotationDate ? rotationAssignFor(rotationDoc, rotationDate, stations) : { assign:{}, duplicates:[] }, [rotationDoc, rotationDate, stations]);
+  // Each station keeps its own rotation, so Fill can run for ONE station or for all of them.
+  const [rotScope, setRotScope] = useState("all");
+  const scopeId = rotScope==="all" || stations.some(st=>st.id===rotScope) ? rotScope : "all";
+  const scopeStations = useMemo(()=> scopeId==="all" ? stations : stations.filter(st=>st.id===scopeId), [stations, scopeId]);
+  const rot = useMemo(()=> rotationDoc && rotationDate ? rotationAssignFor(rotationDoc, rotationDate, scopeStations) : { assign:{}, duplicates:[] }, [rotationDoc, rotationDate, scopeStations]);
+  const rotPerStation = useMemo(()=> stations.map(st=>({ st, n: rotationDoc && rotationDate ? Object.keys(rotationAssignFor(rotationDoc, rotationDate, [st]).assign).length : 0 })), [rotationDoc, rotationDate, stations]);
   const rotCount = Object.keys(rot.assign).length;
   const [rotConf, setRotConf] = useState(false);
   const [rotReport, setRotReport] = useState(null);
   function runRotation() {
-    const res = applyRotation(dayState, rot.assign, roster, stations);
+    const res = applyRotation(dayState, rot.assign, roster, scopeStations);
     onChange(res.next); setRotConf(false);
     setRotReport({ ...res, dupNames: rot.duplicates.map(d=>roster.find(e=>e.id===d.empId)?.name||"someone") });
   }
   function requestRotation() { if(!rotCount) return; if(wouldReplace(dayState, rot.assign)>0) setRotConf(true); else runRotation(); }
-  const rotTitle = rotCount ? "Seat the people entered on the Rotations tab for this date" : "Nothing is entered on the Rotations tab for this date";
+  const scopeLabel = scopeId==="all" ? "all stations" : (stations.find(st=>st.id===scopeId)?.label || "this station");
+  const rotTitle = rotCount ? `Seat the people entered on the Rotations tab for ${scopeLabel} on this date` : `Nothing is entered on the Rotations tab for ${scopeLabel} on this date`;
   function onDragEnd() { dragEmpId.current=null; setDragOver(null); }
 
   // Removing someone never asks to confirm: it only changes today's board, never the roster.
@@ -704,11 +710,16 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
           <span style={{ fontSize:12, color:C.textSub, fontWeight:600 }}>
             {rotCount ? `${rotCount} seat${rotCount===1?"":"s"} entered for this date` : "Nothing entered on the Rotations tab for this date"}
           </span>
+          <select data-fill-scope="1" aria-label="Which station to fill" value={scopeId} onChange={e=>setRotScope(e.target.value)}
+            style={{ ...base.input, width:"auto", minHeight:48, fontWeight:800, fontSize:14, paddingRight:28 }}>
+            <option value="all">All stations ({rotPerStation.reduce((n,x)=>n+x.n,0)})</option>
+            {rotPerStation.map(({st,n})=><option key={st.id} value={st.id}>{st.label} ({n})</option>)}
+          </select>
           <button type="button" data-fill-rotation="1" onClick={requestRotation} disabled={!rotCount} title={rotTitle}
             style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"12px 22px", minHeight:48, borderRadius:10,
               border:`2px solid ${rotCount?C.navy:C.border}`, background:rotCount?C.navy:C.bg2, color:rotCount?"#FFFFFF":C.textMuted,
               fontWeight:900, fontSize:15, letterSpacing:.3, cursor:rotCount?"pointer":"not-allowed" }}>
-            📋 Fill from rotation
+            📋 Fill {scopeId==="all" ? "from rotation" : (stations.find(st=>st.id===scopeId)?.label||"station")+" from rotation"}
           </button>
         </div>
 

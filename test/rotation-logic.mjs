@@ -59,4 +59,22 @@ ck(R.wouldReplace({ assignments: { sl_e22o: "c" } }, { sl_e22o: "a", sl_e22p: "b
 ck(R.wouldReplace({ assignments: { sl_e22o: "a" } }, { sl_e22o: "a" }) === 0, "same person in same seat is not a replacement");
 const cl = R.clearStation(R.setEntry(R.setEntry(R.emptyRotations(), "s22", "2026-12-20", "sl_e22o", "a"), "s22", "2026-12-21", "sl_e22o", "b"), "s22", anchor, "2");
 ck(!R.getEntry(cl, "s22", "2026-12-20", "sl_e22o") && R.getEntry(cl, "s22", "2026-12-21", "sl_e22o") === "b", "clearStation for one unit removes only that unit's dates");
+// ---- three-way merge of the shared rotation (two stations edited at the same time)
+{
+  const E = R.emptyRotations, S = R.setEntry, G = R.getEntry;
+  const base = S(E(), "s22", "2026-12-20", "sl_e22o", "a");
+  const mine = S(base, "s22", "2026-12-20", "sl_m22a", "m");                // I (Station 22) added a seat
+  const theirs = S(base, "s23", "2026-12-20", "sl_l23o", "t");              // they (Station 23) added another station's seat
+  let m = R.mergeRotations(base, mine, theirs);
+  ck(G(m.doc, "s22", "2026-12-20", "sl_m22a") === "m" && G(m.doc, "s23", "2026-12-20", "sl_l23o") === "t" && G(m.doc, "s22", "2026-12-20", "sl_e22o") === "a" && !m.collided, "different stations: both edits kept, no collision");
+  const m2 = R.mergeRotations(base, S(base, "s22", "2026-12-20", "sl_e22o", "x"), S(base, "s22", "2026-12-20", "sl_e22o", "y"));
+  ck(G(m2.doc, "s22", "2026-12-20", "sl_e22o") === "y" && m2.collided, "same seat changed by both: the server's person wins and it is reported as a collision");
+  const m3 = R.mergeRotations(base, S(base, "s22", "2026-12-20", "sl_e22o", "x"), S(base, "s22", "2026-12-20", "sl_e22o", "x"));
+  ck(G(m3.doc, "s22", "2026-12-20", "sl_e22o") === "x" && !m3.collided, "both changed it to the same person: no collision");
+  const m4 = R.mergeRotations(base, base, S(base, "s22", "2026-12-20", "sl_e22o", null));
+  ck(!G(m4.doc, "s22", "2026-12-20", "sl_e22o"), "they cleared a seat I did not touch: it stays cleared");
+  const m5 = R.mergeRotations(S(base, "s22", "2026-12-20", "sl_e22o", null), base, S(base, "s22", "2026-12-20", "sl_e22o", null));
+  ck(G(m5.doc, "s22", "2026-12-20", "sl_e22o") === "a", "I changed it (cleared->a), they left it cleared: my edit is kept");
+  ck(R.mergeRotations(null, mine, null).doc.byStation.s22["2026-12-20"].sl_m22a === "m", "no base and an empty server: my copy survives");
+}
 console.log(fails ? "FAILURES: " + fails : "ALL ROTATION LOGIC CHECKS PASSED"); process.exit(fails ? 1 : 0);

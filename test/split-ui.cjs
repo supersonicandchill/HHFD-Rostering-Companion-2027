@@ -50,6 +50,37 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   if (/Filled from rotation/.test(await text())) await clickText("^OK$");
   await sleep(150);
 
+  // ---- 2b. Fill ONE station at a time: Station 23 has its own entry, Station 22 is not aware of it
+  await clickText("Rotations"); await sleep(300);
+  await page.select("select[aria-label='Station']", "s23"); await sleep(250);
+  await page.select(`select[data-cell="${D1}|sl_l23o"]`, id("Zoidberg")); await sleep(250);
+  await clickText("Today"); await sleep(300);
+  const scopeText = () => page.evaluate(() => [...document.querySelector("[data-fill-scope]").options].map((o) => o.text));
+  const sc = await scopeText();
+  ok(sc.join("|") === "All stations (3)|Station 22 (2)|Station 23 (1)|Station 25 (0)", "station chooser shows the seats entered per station: " + sc.join(" | "));
+  await page.select("[data-fill-scope]", "s23"); await sleep(200);
+  ok(/1 seat entered for this date/.test(await text()) && /Fill Station 23 from rotation/.test(await text()), "button names the station and counts only its seats");
+  // clear today's board so the effect of each fill is obvious
+  await page.evaluate(() => localStorage.setItem("hhfd_v3_today_u2", JSON.stringify({ onDuty: [], assignments: {}, notes: "" })));
+  await page.reload({ waitUntil: "networkidle0" }); await sleep(300);
+  await page.select("[data-fill-scope]", "s23"); await click("[data-fill-rotation]"); await sleep(300);
+  if (/Filled from rotation/.test(await text())) await clickText("^OK$");
+  d = await day();
+  ok(d.assignments.sl_l23o === id("Zoidberg") && !d.assignments.sl_e22o && !d.assignments.sl_m22a && (await bigCount()) === 1, "filling Station 23 seated only Station 23's person; Station 22 untouched");
+  await page.select("[data-fill-scope]", "s22"); await click("[data-fill-rotation]"); await sleep(300);
+  if (/Filled from rotation/.test(await text())) await clickText("^OK$");
+  d = await day();
+  ok(d.assignments.sl_e22o === id("Flintstone") && d.assignments.sl_m22a === id("Krabs") && d.assignments.sl_l23o === id("Zoidberg"), "then filling Station 22 added its two and kept Station 23's seat");
+  await page.select("[data-fill-scope]", "all"); await sleep(100);
+  await page.evaluate(() => localStorage.setItem("hhfd_v3_today_u2", JSON.stringify({ onDuty: [], assignments: {}, notes: "" })));
+  await page.reload({ waitUntil: "networkidle0" }); await sleep(300);
+  await click("[data-fill-rotation]"); await sleep(300); if (/Filled from rotation/.test(await text())) await clickText("^OK$");
+  d = await day(); ok(Object.keys(d.assignments).filter((k) => d.assignments[k]).length === 3, "All stations fills all three seats at once");
+  await page.evaluate(() => localStorage.setItem("hhfd_v3_today_u2", JSON.stringify({ onDuty: [], assignments: {}, notes: "" })));
+  await page.reload({ waitUntil: "networkidle0" }); await sleep(300);
+  await page.select("[data-fill-scope]", "s22"); await click("[data-fill-rotation]"); await sleep(300); if (/Filled from rotation/.test(await text())) await clickText("^OK$"); await sleep(150);
+  d = await day();
+
   // ---- 3. REGRESSION: tap an empty seat -> picker opens -> choose a person -> seated
   ok(await click(`[data-seat="sl_b22"]`), "tapped the empty Battalion seat");
   await sleep(150);
