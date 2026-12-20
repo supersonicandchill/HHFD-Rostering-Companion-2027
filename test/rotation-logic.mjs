@@ -31,12 +31,11 @@ ck(R.unitShiftDates(null, "2", "2026-12-21", 4).length === 0, "no shift calendar
 let doc = R.emptyRotations(); const D = "2026-12-20";
 doc = R.setEntry(doc, "s22", D, "sl_e22o", "a"); doc = R.setEntry(doc, "s22", D, "sl_e22p", "b");
 doc = R.setEntry(doc, "s23", D, "sl_l23f", "a");       // same person again at another station
-doc = R.setEntry(doc, "s22", D, "sl_m24a", "c");       // Medic 24 is a backup unit: never filled
 doc = R.setEntry(doc, "s22", D, "sl_gone", "c");       // seat that no longer exists
 const r = R.rotationAssignFor(doc, D, st);
 ck(r.assign.sl_e22o === "a" && r.assign.sl_e22p === "b", "seats from the rotation are returned");
 ck(!("sl_l23f" in r.assign) && r.duplicates.length === 1, "a person listed twice keeps the earlier seat; the later one is reported");
-ck(!("sl_m24a" in r.assign) && !("sl_gone" in r.assign), "backup (Medic 24) and deleted seats are ignored");
+ck(!("sl_m24a" in r.assign) && !("sl_gone" in r.assign), "deleted seats are ignored");
 ck(R.duplicatesOnDate(doc, D, st).has("a"), "duplicatesOnDate finds the person listed twice");
 
 // applyRotation

@@ -4,6 +4,7 @@ import { CERT_DEFS, UNIT_DEFS, RANKS, RULES, ABSENCE_DEFS, unitDef, absenceDef, 
 import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, Confirm, FilterPill, NotesPanel, RecurringDutiesPanel } from "./ui.jsx";
 
 import DayBoard from "./DayBoard.jsx";
+import { dutyCount, fmtCount } from "./lib/bullpen.js";
 function CalibrateCard({ onSet }) {
   const today = todayStr();
   return (
@@ -35,10 +36,10 @@ function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresh
           <div style={{fontSize:13,fontWeight:700,color:C.text}}>{fmtDateLong(today)}</div>
           <div style={{fontSize:11,color:shiftUD?.text,fontWeight:700,marginTop:2}}>{shiftUD?.label}</div>
         </div>
-        {(()=>{ const n=dayState.onDuty.length, ok=n>=(thresholds?.min??16)&&n<=(thresholds?.max??20);
+        {(()=>{ const n=dutyCount(dayState,roster), ok=n>=(thresholds?.min??16)&&n<=(thresholds?.max??20);
           return <span style={{fontSize:12,fontWeight:900,borderRadius:8,padding:"5px 10px",
             background:ok?C.greenDim:C.redDim,color:ok?C.green:C.red,border:`1px solid ${ok?C.greenBorder:C.redBorder}`}}>
-            {n} on duty {ok?"✓":"⚠"}</span>; })()}
+            {fmtCount(n)} on duty {ok?"✓":"⚠"}</span>; })()}
         {shiftUD&&<UnitBadge unitKey={shiftUnit}/>}
       </div>
       <DayBoard roster={roster} stations={stations} dayState={dayState} onChange={onChange}
@@ -78,7 +79,7 @@ function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, set
   function copyToday(date) {
     const src = plannerDays.filter(d=>d.date<date&&d.onDuty.length>0).sort((a,b)=>b.date.localeCompare(a.date))[0];
     if(!src){ setCopyConf(null); setCopyNoSrc(true); return; }
-    updateDay(date,{onDuty:[...src.onDuty],assignments:{...src.assignments},notes:src.notes??""});
+    updateDay(date,{onDuty:[...src.onDuty],assignments:{...src.assignments},notes:src.notes??"",floats:[...(src.floats||[])],half:{...(src.half||{})}});
     setCopyConf(null);
   }
 
@@ -120,7 +121,7 @@ function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, set
             const ud=unitDef(day.unit);
             const ds=getDayState(day.date);
             const hasData=ds.onDuty.length>0;
-            const countOK=ds.onDuty.length>=tMin&&ds.onDuty.length<=tMax;
+            const dn=dutyCount(ds,roster), countOK=dn>=tMin&&dn<=tMax;
             const hasNotes=!!(ds.notes&&ds.notes.trim());
             return (
               <div key={day.date} onClick={()=>setSelected(day.date)}
@@ -133,7 +134,7 @@ function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, set
                 <span style={{fontSize:10,fontWeight:800,color:ud?.text,background:ud?.color+"30",
                   border:`1px solid ${ud?.border}`,borderRadius:4,padding:"2px 6px"}}>{ud?.label}</span>
                 {hasData
-                  ? <span style={{fontSize:10,fontWeight:700,color:countOK?C.green:C.amber}}>{ds.onDuty.length} on duty</span>
+                  ? <span style={{fontSize:10,fontWeight:700,color:countOK?C.green:C.amber}}>{fmtCount(dn)} on duty</span>
                   : <span style={{fontSize:10,color:C.textMuted}}>tap to plan</span>}
                 {hasNotes && <span style={{fontSize:9,color:C.accentHov}}>📝</span>}
               </div>

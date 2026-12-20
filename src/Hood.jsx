@@ -96,11 +96,9 @@ export default function UnderTheHood({ rules, setRules, stations, setStations, t
             {st.units.map((u) => (
               <div key={u.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "6px 0", borderTop: `1px solid ${C.border}` }}>
                 <div style={{ width: 150, fontSize: 13, fontWeight: 700, color: C.text }}>{u.label}</div>
-                {u.backup ? <span style={{ fontSize: 11, color: C.amber, fontWeight: 700, width: 92 }}>backup unit</span> : (
-                  <label style={{ fontSize: 11, color: C.textSub, display: "flex", alignItems: "center", gap: 5, width: 92 }}>min
-                    <input type="number" min={0} max={20} value={u.minSlots} onChange={(e) => setMin(st.id, u.id, e.target.value)} style={{ ...base.input, width: 52, padding: "5px 6px" }} />
-                  </label>
-                )}
+                <label style={{ fontSize: 11, color: C.textSub, display: "flex", alignItems: "center", gap: 5, width: 92 }}>min
+                  <input type="number" min={0} max={20} value={u.minSlots} onChange={(e) => setMin(st.id, u.id, e.target.value)} style={{ ...base.input, width: 52, padding: "5px 6px" }} />
+                </label>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", flex: 1 }}>
                   {u.slots.map((sl) => (
                     <label key={sl.id} style={{ fontSize: 11, color: C.textSub, display: "flex", flexDirection: "column", gap: 2 }}>{sl.label}
@@ -121,7 +119,6 @@ export default function UnderTheHood({ rules, setRules, stations, setStations, t
         <SectionTitle sub="What the app assumes about people. Every change takes effect immediately.">Rules</SectionTitle>
         <Check checked={rules.pmSatisfiesEmt} onChange={(v) => upd({ pmSatisfiesEmt: v })} title="A paramedic can fill an EMT seat" desc="Off means EMT seats need someone with the EMT cert ticked." />
         <Check checked={rules.secondaryFFICSatisfiesOfficer} onChange={(v) => upd({ secondaryFFICSatisfiesOfficer: v })} title="Secondary FFICs can fill Officer/FFIC seats" desc="People flagged “2nd FFIC” on the Roster." />
-        <Check checked={rules.autoFill?.officersFillOtherSlots} onChange={(v) => upd({ autoFill: { ...rules.autoFill, officersFillOtherSlots: v } })} title="Auto-fill may seat officers in non-officer seats" desc="Only when needed. Senior officers are kept for the Officer/FFIC seat first." />
         <div style={{ marginTop: 12, overflowX: "auto" }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: C.navy, marginBottom: 4 }}>Certs a rank assumes</div>
           <div style={{ fontSize: 12, color: C.textSub, marginBottom: 6, lineHeight: 1.5 }}>Example: everyone above firefighter is assumed to be a paramedic. Used when you import or add someone and when you press Apply.</div>

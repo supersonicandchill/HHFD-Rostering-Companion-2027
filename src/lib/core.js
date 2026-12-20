@@ -82,20 +82,16 @@ export function withRankCerts(emp, rules = RULES) {
 
 // ─── DEFAULT APPARATUS ───────────────────────────────────────────────────────
 // `code` = the station number people's home station is matched against.
-// unit.backup      = never auto-fills; people may also be assigned elsewhere
-// unit.autoFill    = false skips the unit during Auto-fill
-// unit.onlyRanks   = only these ranks may be auto-filled here (Battalion = BC)
 export const DEFAULT_STATIONS = [
   { id: "s22", code: "22", label: "Station 22", color: "#B3261E", units: [
     { id: "u_bat22", label: "Battalion 22", minSlots: 1, onlyRanks: ["BC"], slots: [{ id: "sl_b22", label: "Battalion Chief", requiredCert: "officer" }] },
     { id: "u_m22",   label: "Medic 22",     minSlots: 2, slots: [{ id: "sl_m22a", label: "Medic A (Paramedic)", requiredCert: "paramedic" }, { id: "sl_m22b", label: "Medic B (EMT)", requiredCert: "emt" }] },
     { id: "u_e22",   label: "Engine 22",    minSlots: 3, slots: [{ id: "sl_e22o", label: "Officer/FFIC", requiredCert: "officer" }, { id: "sl_e22p", label: "Operator", requiredCert: "operator" }, { id: "sl_e22f", label: "Firefighter", requiredCert: null }] },
     { id: "u_sq22",  label: "Squad 22",     minSlots: 2, slots: [{ id: "sl_s22a", label: "Paramedic A", requiredCert: "paramedic" }, { id: "sl_s22b", label: "Paramedic B", requiredCert: "paramedic" }] },
-    { id: "u_m24",   label: "Medic 24 (Backup)", minSlots: 0, backup: true, autoFill: false, slots: [{ id: "sl_m24a", label: "Medic A (Paramedic)", requiredCert: "paramedic" }, { id: "sl_m24b", label: "Medic B (EMT)", requiredCert: "emt" }] },
   ] },
   { id: "s23", code: "23", label: "Station 23", color: "#1D4ED8", units: [
     { id: "u_m23",   label: "Medic 23",  minSlots: 2, slots: [{ id: "sl_m23a", label: "Medic A (Paramedic)", requiredCert: "paramedic" }, { id: "sl_m23b", label: "Medic B (EMT)", requiredCert: "emt" }] },
-    { id: "u_lad23", label: "Ladder 23", minSlots: 3, slots: [{ id: "sl_l23o", label: "Officer/FFIC", requiredCert: "officer" }, { id: "sl_l23t", label: "Tillerman", requiredCert: "tillerman" }, { id: "sl_l23f", label: "Firefighter", requiredCert: null }] },
+    { id: "u_lad23", label: "Ladder 23", minSlots: 3, slots: [{ id: "sl_l23o", label: "Officer/FFIC", requiredCert: "officer" }, { id: "sl_l23t", label: "Tillerman", requiredCert: "tillerman" }, { id: "sl_l23f", label: "Firefighter", requiredCert: null }, { id: "sl_l23g", label: "Firefighter", requiredCert: null }] },
   ] },
   { id: "s25", code: "25", label: "Station 25", color: "#2F6F63", units: [
     { id: "u_m25", label: "Medic 25",  minSlots: 2, slots: [{ id: "sl_m25a", label: "Medic A (Paramedic)", requiredCert: "paramedic" }, { id: "sl_m25b", label: "Medic B (EMT)", requiredCert: "emt" }] },
@@ -164,11 +160,11 @@ export function escapeHtml(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// Map slotId -> { backup, unitId } so the board knows which seats allow double-booking.
+// Map slotId -> { unitId } so the board can find which apparatus a seat belongs to.
 export function buildSlotMeta(stations) {
   const m = {};
   stations.forEach((st) => st.units.forEach((u) => u.slots.forEach((sl) => {
-    m[sl.id] = { backup: !!u.backup, unitId: u.id };
+    m[sl.id] = { unitId: u.id };
   })));
   return m;
 }
@@ -184,3 +180,8 @@ export function assignDisplayNames(list) {
   return list.map((p) => ({ ...p, name: displayName(p, list) }));
 }
 export const sortRoster = (r) => [...r].sort((a, b) => a.name.localeCompare(b.name));
+
+// Backup units (the old Medic 24) no longer exist. Older saved or shared data may still hold one: drop it on load.
+export function stripBackup(stations) {
+  return (stations || []).map((st) => ({ ...st, units: st.units.filter((u) => !u.backup) }));
+}

@@ -58,13 +58,12 @@ export function unitShiftDates(anchor, unitKey, from, count) {
 }
 
 // All seats entered for one date, across every station: { slotId: empId }.
-// Seats that no longer exist on the apparatus (it was edited) are ignored. Backup units (Medic 24) are never filled.
+// Seats that no longer exist on the apparatus (it was edited) are ignored.
 // Stations are read in their on-screen order, so if one person is listed twice the earlier seat wins.
 export function rotationAssignFor(doc, date, stations) {
   const out = {}, dup = [];
   const seen = new Set();
   (stations || []).forEach((st) => st.units.forEach((u) => {
-    if (u.backup) return;
     u.slots.forEach((sl) => {
       const empId = getEntry(doc, st.id, date, sl.id);
       if (!empId) return;
@@ -78,7 +77,7 @@ export function rotationAssignFor(doc, date, stations) {
 // People listed in more than one seat on one date (for the warning on the entry screen).
 export function duplicatesOnDate(doc, date, stations) {
   const count = {};
-  (stations || []).forEach((st) => st.units.forEach((u) => { if (!u.backup) u.slots.forEach((sl) => { const e = getEntry(doc, st.id, date, sl.id); if (e) count[e] = (count[e] || 0) + 1; }); }));
+  (stations || []).forEach((st) => st.units.forEach((u) => { u.slots.forEach((sl) => { const e = getEntry(doc, st.id, date, sl.id); if (e) count[e] = (count[e] || 0) + 1; }); }));
   return new Set(Object.keys(count).filter((k) => count[k] > 1));
 }
 
@@ -99,7 +98,7 @@ export function applyRotation(dayState, assign, roster, stations) {
     const emp = roster.find((e) => e.id === empId);
     const lab = slotLabel[slotId];
     if (!emp || !lab) { flags.push({ kind: "missing", slotId, seat: lab?.text || slotId, name: "(person no longer on the roster)" }); return; }
-    Object.keys(assignments).forEach((sid) => { if (assignments[sid] === empId && sid !== slotId && !meta[sid]?.backup && !(sid in assign)) assignments[sid] = null; });
+    Object.keys(assignments).forEach((sid) => { if (assignments[sid] === empId && sid !== slotId && !(sid in assign)) assignments[sid] = null; });
     if (assignments[slotId] && assignments[slotId] !== empId) replaced++;
     assignments[slotId] = empId; filled++;
     if (emp.absence) flags.push({ kind: "absent", slotId, seat: lab.text, name: emp.name, why: absenceDef(emp.absence)?.label || emp.absence });

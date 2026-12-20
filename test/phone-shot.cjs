@@ -8,7 +8,6 @@ const fs = require("fs");
   const seed = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   await page.evaluate((seed) => { Object.entries(seed.data).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v))); localStorage.setItem("hhfd_active_unit", JSON.stringify("2")); localStorage.setItem("hhfd_v3_anchor", JSON.stringify({ date: new Date().toISOString().slice(0, 10), unit: "2" })); }, seed);
   await page.reload({ waitUntil: "networkidle0" });
-  await page.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.includes("Auto-fill Unit 2")).click());
   await new Promise((r) => setTimeout(r, 400));
   await page.screenshot({ path: "test/shots/m1-today.png" });
   const w = await page.evaluate(() => document.documentElement.scrollWidth);

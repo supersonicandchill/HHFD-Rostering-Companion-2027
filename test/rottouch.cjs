@@ -1,6 +1,5 @@
 // Finger drag (iPad UA + touch polyfill) on the Today board: roster person -> Engine 22 Officer seat. Demo roster only.
 // (This used to drag people into the old Rotations builder. The builder was replaced in Iteration 1; the board is where drag matters.)
-// KNOWN FLAKY: measured 6/10 passes on the untouched original build (7c58d3f) and 4-5/10 on this one. Event log of failures shows dragenter/dragleave flapping on the seat, then dragend with no drop. Cause not proven; not tested on a real iPad.
 const puppeteer = require("/tmp/claude-0/s/964090565871/scratchpad/audit/node_modules/puppeteer-core");
 const fs = require("fs"); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {

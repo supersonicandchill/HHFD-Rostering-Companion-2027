@@ -36,7 +36,7 @@ function printTable(title, sub, matrix) {
 }
 
 export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly, onAddStation }) {
-  const realStations = useMemo(() => stations.filter((s) => s.units.some((u) => !u.backup && u.slots.length)), [stations]);
+  const realStations = useMemo(() => stations.filter((s) => s.units.some((u) => u.slots.length)), [stations]);
   const [unit, setUnit] = useState(activeUnit || "1");
   const [stationId, setStationId] = useState(null);
   const [from, setFrom] = useState(todayStr());
@@ -46,7 +46,7 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(""), 2500); };
 
   const station = realStations.find((s) => s.id === stationId) || realStations[0] || null;
-  const seats = useMemo(() => (station ? station.units.filter((u) => !u.backup).flatMap((u) => u.slots.map((sl) => ({ ...sl, unitLabel: u.label, header: `${u.label} · ${sl.label}` }))) : []), [station]);
+  const seats = useMemo(() => (station ? station.units.flatMap((u) => u.slots.map((sl) => ({ ...sl, unitLabel: u.label, header: `${u.label} · ${sl.label}` }))) : []), [station]);
   const dates = useMemo(() => unitShiftDates(anchor, unit, from || todayStr(), count), [anchor, unit, from, count]);
   const sorted = useMemo(() => sortRoster(roster), [roster]);
   const mine = sorted.filter((e) => e.unit === unit), others = sorted.filter((e) => e.unit !== unit);

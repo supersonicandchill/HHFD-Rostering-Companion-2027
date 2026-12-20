@@ -8,11 +8,11 @@ export const PARTS = [
 
 export const SECTIONS = [
   {
-    id: "start", part: "daily", tabs: ["today"], title: "Start the day", shot: "today", cap: "1 Auto-fill · 2 on-duty count (green = inside your target) · 3 tap any seat · 4 Print",
-    quick: ["Open Today. The first time, tell it which unit is on duty.", "Tap ⚡ Auto-fill. It loads that unit onto the board by home station.", "Adjust from there. Auto-fill is only a starting point."],
+    id: "start", part: "daily", tabs: ["today"], title: "Start the day", shot: "today", cap: "1 Fill from rotation · 2 on-duty count (green = inside your target) · 3 Float Bullpen · 4 tap any seat",
+    quick: ["Open Today. The first time, tell it which unit is on duty.", "Add people from the roster (tap its + or drag), or tap 📋 Fill from rotation if you entered a rotation.", "Everyone on duty who has no seat waits in the Float Bullpen. Drag them onto seats."],
     full: [
       "The Today tab shows the unit that is on duty today. The first time you open the app, a card asks which unit is on duty. After that, the app counts the 24/24/24 rotation by itself.",
-      "Tap ⚡ Auto-fill. It puts that unit's people on duty and seats them: Battalion Chief first, then each station's seats, with officers going to the highest rank. It asks before it overwrites anything.",
+      "Add people to the day from the Roster list: tap the + beside a name, or drag the name onto the board. Everyone on duty who is not in a seat waits in the Float Bullpen, and counts toward staffing. Seat them by dragging a name onto a seat, or tap a seat and pick.",
       "The green or red pill at the top shows how many are on duty against your targets. Green means inside the range.",
       "If your rotation is entered on the Rotations tab, tap 📋 Fill from rotation to seat the people entered for today. It only runs when you tap it. You can change anything on the board afterwards without changing the rotation.",
     ],
@@ -24,15 +24,18 @@ export const SECTIONS = [
       "Drag a name from the roster list onto a seat. On an iPad, iPhone or Android, press and hold on the name for a moment, then drag. Dropping on a filled seat replaces that person.",
       "If dragging is awkward, tap any seat. A list opens showing only the people who qualify for that seat. Tap one.",
       "Seats can require a certification (paramedic, officer, operator, tillerman). The app refuses a drop that doesn't qualify. A paramedic counts as an EMT, and a second FFIC counts as an officer, unless you turn those rules off in Under the Hood.",
-      "Mark people out (vacation, sick and so on) on the Roster tab. Absent people are skipped by Auto-fill.",
+      "Mark people out (vacation, sick and so on) on the Roster tab. Absent people cannot be put on duty or seated by hand.",
     ],
   },
   {
-    id: "m24", part: "daily", tabs: ["today"], title: "Medic 24 (backup)", shot: null,
-    quick: ["Medic 24 never auto-fills. Fill it by hand.", "People can sit on Medic 24 and keep their regular seat."],
+    id: "bullpen", part: "daily", tabs: ["today", "planner"], title: "Float Bullpen", shot: null,
+    quick: ["The Float Bullpen holds people who are on duty but not in a seat. They count toward staffing.", "⚑ flags a float, ▲▼ sets which float goes first, ½ marks a half shift, ✕ takes someone off duty.", "Seat floats seats the floats in order. It only runs when you tap it."],
     full: [
-      "Medic 24 is a backup unit with two medic seats. Auto-fill skips it on purpose.",
-      "Anyone can be placed on Medic 24 while also holding a seat on another apparatus. Medic 24 only prints when someone is on it.",
+      "Anyone on duty without a seat waits in the Float Bullpen. The on-duty count is the people in seats plus the people in the bullpen. Nothing else is counted.",
+      "Drag a name out of a seat and onto the bullpen, or tap the ✕ on a seat, to take them out of the seat. They stay on duty. Drag a name onto a seat to seat them. Drag a roster name onto the bullpen to put them on duty.",
+      "⚑ flags a float. Floats list first, marked F1, F2 and so on. ▲ and ▼ change who is first. Seat floats then seats Float 1 into the first empty seat they qualify for, then Float 2, and so on. It never moves anyone who is already seated.",
+      "½ marks someone for half a shift: tap once for the first half, again for the second half, again for a full shift. A half shift counts as 0.5. The ½ button is on bullpen rows and on seated people.",
+      "✕ on a bullpen row takes the person off today's duty list. It asks nothing, because it only changes this day's board. The person stays on the Roster. Deleting someone from the Roster tab is separate, and that one asks.",
     ],
   },
   {
@@ -47,7 +50,7 @@ export const SECTIONS = [
     id: "planner", part: "daily", tabs: ["planner"], title: "Plan other days", shot: "planner",
     quick: ["Planner shows the month. Tap a day to build that day's board.", "📋 Copy Previous copies the last planned day forward."],
     full: [
-      "The Planner is a month calendar colored by shift unit. Tap a day to open its board, then use the same Auto-fill, drag and print tools as Today.",
+      "The Planner is a month calendar colored by shift unit. Tap a day to open its board, then use the same Fill from rotation, Float Bullpen, drag and print tools as Today.",
       "Copy Previous copies an earlier planned day onto the day you have open.",
       "⚙ Shift Calendar fixes the calendar if it is ever off: pick any date and which unit works it.",
     ],
@@ -92,10 +95,10 @@ export const SECTIONS = [
   },
   {
     id: "stations", part: "admin", tabs: ["stations"], title: "Stations and apparatus", shot: null,
-    quick: ["Add or edit stations, apparatus and seats.", "Backup units and Skip in Auto-fill are checkboxes on the apparatus."],
+    quick: ["Add or edit stations, apparatus and seats.", "Each apparatus has seats. Each seat can require a cert."],
     full: [
       "Each station has apparatus, and each apparatus has seats. A seat can require a cert. Use ✎ to rename or change them and ✕ to remove (it asks first).",
-      "On an apparatus you can mark it as a backup unit, skip it in Auto-fill, or make it a Battalion Chief seat.",
+      "Each apparatus has a minimum staffing number and a list of seats, and each seat can require a cert.",
     ],
   },
   {

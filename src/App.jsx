@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   UNIT_DEFS, unitDef, load, save, onSaveError, setRules, setAbsences, DEFAULT_RULES, DEFAULT_ABSENCES, DEFAULT_STATIONS,
-  DEFAULT_THRESHOLDS, DEFAULT_DUTIES, DEFAULT_WEEKLY_DUTIES, emptyDay,
+  DEFAULT_THRESHOLDS, DEFAULT_DUTIES, DEFAULT_WEEKLY_DUTIES, emptyDay, stripBackup,
 } from "./lib/core.js";
 import { preloadLogo, getLogoSync } from "./lib/logo.js";
 import { C, Btn, base, GlobalStyles, Modal } from "./ui.jsx";
@@ -72,7 +72,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
 
   const [roster, setRosterS] = useState(() => load(G("roster"), []));
   const [vacancies, setVacS] = useState(() => load(G("vacancies"), []));
-  const [stations, setStationsS] = useState(() => load(G("stations"), DEFAULT_STATIONS));
+  const [stations, setStationsS] = useState(() => stripBackup(load(G("stations"), DEFAULT_STATIONS)));
   const [thresholds, setThrS] = useState(() => load(G("thresholds"), DEFAULT_THRESHOLDS));
   const [duties, setDutiesS] = useState(() => load(G("duties"), DEFAULT_DUTIES));
   const [weeklyDuties, setWeeklyS] = useState(() => load(G("weekly"), DEFAULT_WEEKLY_DUTIES));
@@ -101,7 +101,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
   const sync = useSyncStatus();
   // Shared data: when another device's change arrives, re-read everything from this device's storage.
   const reloadAll = () => {
-    setRosterS(load(G("roster"), [])); setVacS(load(G("vacancies"), [])); setStationsS(load(G("stations"), DEFAULT_STATIONS));
+    setRosterS(load(G("roster"), [])); setVacS(load(G("vacancies"), [])); setStationsS(stripBackup(load(G("stations"), DEFAULT_STATIONS)));
     setThrS(load(G("thresholds"), DEFAULT_THRESHOLDS)); setDutiesS(load(G("duties"), DEFAULT_DUTIES)); setWeeklyS(load(G("weekly"), DEFAULT_WEEKLY_DUTIES));
     setRotationsS(normalizeRotations(load(G("rotations"), null)).doc); setAnchorS(load(G("anchor"), null));
     setRulesS({ ...DEFAULT_RULES, ...load(G("rules"), {}) }); setAbsS(load(G("absences"), DEFAULT_ABSENCES));

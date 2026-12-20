@@ -50,9 +50,7 @@ function StationsTab({ stations, setStations }) {
                     </div>
                   </div>
                   <div style={{fontSize:10,color:C.textMuted,marginBottom:6}}>
-                    {unit.backup ? "Backup unit: never auto-fills, people may also be seated elsewhere" : `Min staffing: ${unit.minSlots}`}
-                    {!unit.backup && unit.autoFill===false ? " · skipped by auto-fill" : ""}
-                    {unit.onlyRanks?.length ? ` · only ${unit.onlyRanks.join("/")} auto-fill here` : ""}
+                    {`Min staffing: ${unit.minSlots}`}
                   </div>
                   {unit.slots.map(sl=>(
                     <div key={sl.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",fontSize:11,color:C.textSub,padding:"2px 0"}}>
@@ -113,13 +111,10 @@ function UnitModal({ stId, unit, onSave, onClose }) {
   const [label,setLabel]=useState(unit.label);
   const [minS, setMin]  =useState(unit.minSlots??1);
   const [slots,setSlots]=useState(unit.slots.map(s=>({...s})));
-  const [backup,setBackup]=useState(!!unit.backup);
-  const [skipAuto,setSkipAuto]=useState(unit.autoFill===false);
-  const [onlyBC,setOnlyBC]=useState(!!unit.onlyRanks?.includes("BC"));
   function addSlot() { setSlots(p=>[...p,{id:uid(),label:"",requiredCert:null}]); }
   function remSlot(id) { setSlots(p=>p.filter(s=>s.id!==id)); }
   function updSlot(id,f,v) { setSlots(p=>p.map(s=>s.id===id?{...s,[f]:v||null}:s)); }
-  function submit() { if(!label.trim())return; onSave(stId,{...unit,label:label.trim(),minSlots:backup?0:Number(minS),slots,backup,autoFill:(backup||skipAuto)?false:undefined,onlyRanks:onlyBC?["BC"]:undefined}); }
+  function submit() { if(!label.trim())return; onSave(stId,{...unit,label:label.trim(),minSlots:Number(minS),slots}); }
   return (
     <Modal title={unit.label?"Edit: "+unit.label:"New Apparatus"} onClose={onClose} width={500}>
       <div style={{display:"flex",flexDirection:"column",gap:14}}>
@@ -132,18 +127,6 @@ function UnitModal({ stId, unit, onSave, onClose }) {
             <label style={base.lbl}>Min to Staff</label>
             <input style={base.input} type="number" min={0} max={20} value={minS} onChange={e=>setMin(e.target.value)}/>
           </div>
-        </div>
-        <div style={{display:"flex",flexDirection:"column",gap:8,background:C.bg0,border:`1px solid ${C.border}`,borderRadius:10,padding:"10px 12px"}}>
-          {[
-            [backup,setBackup,"Backup unit","Never auto-fills. People seated here can also stay on their regular seat (like Medic 24)."],
-            [skipAuto,setSkipAuto,"Skip in Auto-fill","Auto-fill leaves this unit empty."],
-            [onlyBC,setOnlyBC,"Battalion Chief seat","Auto-fill seats only a BC here, and never seats a BC anywhere else."],
-          ].map(([v,set,t,d])=>(
-            <label key={t} style={{display:"flex",gap:10,alignItems:"flex-start",cursor:"pointer"}}>
-              <input type="checkbox" checked={v} onChange={e=>set(e.target.checked)} style={{marginTop:3,width:18,height:18}}/>
-              <span><b style={{fontSize:13,color:C.text}}>{t}</b><br/><span style={{fontSize:11,color:C.textSub}}>{d}</span></span>
-            </label>
-          ))}
         </div>
         <div>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
