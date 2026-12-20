@@ -89,6 +89,9 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
   const [todayState, setTodayS] = useState(() => load(U("today"), emptyDay()));
   const [plannerDays, setPlannerS] = useState(() => load(U("planner"), []));
   const [tab, setTab] = useState("today");
+  // Show or hide the tab buttons other than Today and Planner. Kept on this device only (not shared).
+  const [showAllTabs, setShowAllTabsS] = useState(() => { try { return localStorage.getItem("hhfd_ui_all_tabs") !== "0"; } catch { return true; } });
+  const setShowAllTabs = (v) => { setShowAllTabsS(v); try { localStorage.setItem("hhfd_ui_all_tabs", v ? "1" : "0"); } catch { /* ignore */ } };
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -145,7 +148,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
       <div className="hdr" style={base.hdr}>
         {logo && <img src={logo} alt="HHFD" style={{ width: 42, height: 42, flexShrink: 0 }} />}
                 <nav className="hdr-nav" style={{ display: "flex", gap: 6, flex: 1, overflowX: "auto", padding: "8px 0" }}>
-          {TABS.map((t) => {
+          {TABS.filter((t) => showAllTabs || t.id === "today" || t.id === "planner" || t.id === tab).map((t) => {
             const active = tab === t.id;
             return (
               <button key={t.id} onClick={() => setTab(t.id)}
@@ -156,6 +159,11 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
               </button>
             );
           })}
+          <button type="button" data-tabs-toggle="1" aria-pressed={showAllTabs} onClick={() => setShowAllTabs(!showAllTabs)}
+            title={showAllTabs ? "Hide every tab except Today and Planner" : "Show all the tabs"}
+            style={{ background: "transparent", color: "#DCE2EE", border: "1px dashed #4C5C78", borderRadius: 9, padding: "8px 12px", cursor: "pointer", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0, minHeight: 40, marginLeft: "auto" }}>
+            {showAllTabs ? "◂ Hide extra tabs" : "More tabs ▸"}
+          </button>
         </nav>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <SyncPill onClick={() => setTab("hood")} />
@@ -184,7 +192,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
       <HelpButton tab={tab} />
       <div style={{ display: tab === "today" ? "block" : "none" }}>
         <TodayTab roster={roster} stations={stations} dayState={todayState} onChange={setToday} anchor={anchor} setAnchor={setAnchor}
-          duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties} rotations={rotations} />
+          duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties} rotations={rotations} plannerDays={plannerDays} setPlannerDays={setPlanner} />
       </div>
       <div style={{ display: tab === "planner" ? "block" : "none" }}>
         <PlannerTab roster={roster} stations={stations} plannerDays={plannerDays} setPlannerDays={setPlanner}

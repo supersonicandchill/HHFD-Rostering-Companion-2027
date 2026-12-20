@@ -24,27 +24,50 @@ function CalibrateCard({ onSet }) {
   );
 }
 
-function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresholds, weeklyDuties, setAnchor, rotations }) {
-  const today = todayStr();
+function addDaysStr(ds, n) { const [y,m,d]=ds.split("-").map(Number); const t=new Date(y,m-1,d+n); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; }
+
+function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresholds, weeklyDuties, setAnchor, rotations, plannerDays, setPlannerDays }) {
+  const real = todayStr();
+  const [viewDate, setViewDate] = useState(null);           // null = today
   if(!anchor) return <div style={{padding:14}}><CalibrateCard onSet={setAnchor}/></div>;
-  const shiftUnit = getShiftUnit(anchor, today);
+  const date = viewDate && viewDate !== real ? viewDate : real;
+  const away = date !== real;
+  // Today is the live board. Any other date uses the same saved day as the Planner tab, so both always agree.
+  const planned = away ? ((plannerDays||[]).find(d=>d.date===date) || { date, ...emptyDay() }) : null;
+  const boardState = away ? planned : dayState;
+  const boardChange = away
+    ? (st)=>{ const list=plannerDays||[]; const next=list.some(d=>d.date===date) ? list.map(d=>d.date===date?{...st,date}:d) : [...list,{...st,date}]; setPlannerDays(next); }
+    : onChange;
+  const go = (ds)=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(ds)) setViewDate(ds===real?null:ds); };
+  const shiftUnit = getShiftUnit(anchor, date);
   const shiftUD   = unitDef(shiftUnit);
+  const arrow = {minWidth:44,minHeight:44,borderRadius:10,border:`1px solid ${C.border}`,background:C.bg1,color:C.navy,fontWeight:900,fontSize:18,cursor:"pointer"};
   return (
     <div style={{padding:14}}>
-      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
-        <div style={{flex:1}}>
-          <div style={{fontSize:13,fontWeight:700,color:C.text}}>{fmtDateLong(today)}</div>
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:away?8:14,flexWrap:"wrap"}}>
+        <button type="button" data-date-prev="1" aria-label="Previous day" onClick={()=>go(addDaysStr(date,-1))} style={arrow}>◀</button>
+        <label data-date-pick="1" style={{position:"relative",flex:1,minWidth:170,cursor:"pointer",borderRadius:10,border:`1px solid ${C.borderHi}`,background:C.bg1,padding:"6px 12px",display:"block"}}>
+          <div style={{fontSize:14,fontWeight:800,color:C.text}}>{fmtDateLong(date)} <span style={{color:C.textMuted,fontSize:12}}>▾</span></div>
           <div style={{fontSize:11,color:shiftUD?.text,fontWeight:700,marginTop:2}}>{shiftUD?.label}</div>
-        </div>
-        {(()=>{ const n=dutyCount(dayState,roster), ok=n>=(thresholds?.min??16)&&n<=(thresholds?.max??20);
+          <input type="date" data-date-input="1" aria-label="Choose a date" value={date} onChange={e=>go(e.target.value)}
+            style={{position:"absolute",inset:0,width:"100%",height:"100%",opacity:0,cursor:"pointer"}}/>
+        </label>
+        <button type="button" data-date-next="1" aria-label="Next day" onClick={()=>go(addDaysStr(date,1))} style={arrow}>▶</button>
+        {away && <Btn onClick={()=>setViewDate(null)} variant="secondary" size="sm" data-date-today="1">Back to today</Btn>}
+        {(()=>{ const n=dutyCount(boardState,roster), ok=n>=(thresholds?.min??16)&&n<=(thresholds?.max??20);
           return <span style={{fontSize:12,fontWeight:900,borderRadius:8,padding:"5px 10px",
             background:ok?C.greenDim:C.redDim,color:ok?C.green:C.red,border:`1px solid ${ok?C.greenBorder:C.redBorder}`}}>
             {fmtCount(n)} on duty {ok?"✓":"⚠"}</span>; })()}
         {shiftUD&&<UnitBadge unitKey={shiftUnit}/>}
       </div>
-      <DayBoard roster={roster} stations={stations} dayState={dayState} onChange={onChange}
+      {away && (
+        <div data-date-away="1" style={{marginBottom:12,padding:"8px 12px",borderRadius:8,background:C.amberDim,border:`1px solid ${C.amberBorder}`,color:C.text,fontSize:12,fontWeight:700,lineHeight:1.45}}>
+          This is not today. You are planning {fmtDateLong(date)}. It is the same saved day you see on the Planner tab.
+        </div>
+      )}
+      <DayBoard roster={roster} stations={stations} dayState={boardState} onChange={boardChange}
         shiftUnitKey={shiftUnit} duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}
-        rotationDoc={rotations} rotationDate={today}/>
+        rotationDoc={rotations} rotationDate={date}/>
     </div>
   );
 }

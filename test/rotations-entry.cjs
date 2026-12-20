@@ -38,7 +38,7 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   check(cells === 80, "10 shifts x 8 seats = 80 cells (" + cells + ")");
   const firstDate = await page.evaluate(() => document.querySelector("select[data-cell]").dataset.cell.split("|")[0]);
   check(firstDate === D1, "first row is today (Unit 2 is on duty today): " + firstDate);
-  check(await page.evaluate(() => [...document.querySelectorAll('button[aria-pressed="true"]')].map((x) => x.innerText).join() === "Unit 2"), "Unit 2 button is selected (the unit chosen at start)");
+  check(await page.evaluate(() => [...document.querySelectorAll('button[aria-pressed="true"]:not([data-tabs-toggle])')].map((x) => x.innerText).join() === "Unit 2"), "Unit 2 button is selected (the unit chosen at start)");
 
   // ── nothing changes on the board while entering
   const entries = [["sl_e22o", "Flintstone"], ["sl_e22p", "Hibbert"], ["sl_e22f", "Pickles"], ["sl_m22a", "Krabs"], ["sl_m22b", "Fry"], ["sl_s22a", "Burns"]];
