@@ -1,0 +1,7 @@
+node_modules/
+private/
+test/shots/
+*.xlsx
+*.local
+.DS_Store
+dist/

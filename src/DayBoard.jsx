@@ -1,0 +1,895 @@
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import * as K from "./lib/core.js";
+import { CERT_DEFS, UNIT_DEFS, RANKS, RULES, ABSENCE_DEFS, unitDef, absenceDef, certDef, meetsReq, uid, todayStr, daysBetween, getShiftUnit, getMonthShifts, fmtDateLong, fmtDateShort, emptyDay, escapeHtml, buildSlotMeta, emptyCerts, withRankCerts, assignDisplayNames, sortRoster } from "./lib/core.js";
+import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, Confirm, FilterPill, NotesPanel, RecurringDutiesPanel } from "./ui.jsx";
+
+import { autoFillDay } from "./lib/autofill.js";
+import { getLogoSync } from "./lib/logo.js";
+function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact, duties, thresholds, weeklyDuties }) {
+  const dragEmpId = useRef(null);
+  const [dragOver, setDragOver] = useState(null);
+
+  const { onDuty: onDutyIds, assignments, notes } = dayState;
+  const tMin = thresholds?.min ?? 16;
+  const tMax = thresholds?.max ?? 20;
+
+  const slotMeta      = useMemo(()=>buildSlotMeta(stations),[stations]);
+  // Backup seats (Medic 24) don't count as "assigned": those people stay in the unassigned list too.
+  const assignedSet   = useMemo(()=>new Set(Object.entries(assignments).filter(([sid,v])=>v&&!slotMeta[sid]?.backup).map(([,v])=>v)),[assignments,slotMeta]);
+  const onDutyList    = useMemo(()=>roster.filter(e=>onDutyIds.includes(e.id)),[roster,onDutyIds]);
+  const availableList = useMemo(()=>onDutyList.filter(e=>!assignedSet.has(e.id)),[onDutyList,assignedSet]);
+
+  const count    = onDutyList.length;
+  const countOK  = count>=tMin && count<=tMax;
+
+  const [rosterQ,   setRosterQ]   = useState("");
+  const [certFilt,  setCertFilt]  = useState(null);
+  const [unitFilt,  setUnitFilt]  = useState(null);
+  const [resetConf, setResetConf] = useState(false);
+
+  const filteredRoster = roster.filter(e=>{
+    if(rosterQ&&!e.name.toLowerCase().includes(rosterQ.toLowerCase())) return false;
+    if(certFilt&&!e.certs[certFilt]) return false;
+    if(unitFilt&&e.unit!==unitFilt) return false;
+    return true;
+  });
+
+  function onDragStart(e, empId) {
+    const emp=roster.find(r=>r.id===empId);
+    if(emp?.absence) { e.preventDefault(); return; }
+    dragEmpId.current = empId;
+    e.dataTransfer.effectAllowed = "move";
+  }
+  function onSlotDragOver(e, slotId, slot) {
+    e.preventDefault();
+    const empId = dragEmpId.current;
+    if(!empId) return;
+    const emp = roster.find(r=>r.id===empId);
+    if(!emp) return;
+    if(slot.requiredCert && !meetsReq(emp, slot.requiredCert)) { e.dataTransfer.dropEffect="none"; return; }
+    e.dataTransfer.dropEffect = "move";
+    setDragOver(slotId);
+  }
+  // Seat a person. A normal seat moves them out of any other normal seat.
+  // A backup seat (Medic 24) never moves anyone: it only adds them there too.
+  function assignToSlot(empId, slotId, slot) {
+    const emp = roster.find(r=>r.id===empId);
+    if(!emp || emp.absence) return;
+    if(slot.requiredCert && !meetsReq(emp, slot.requiredCert)) return;
+    const toBackup = !!slotMeta[slotId]?.backup;
+    const nextOnDuty = onDutyIds.includes(empId) ? onDutyIds : [...onDutyIds, empId];
+    const nextAssign = {...assignments};
+    Object.keys(nextAssign).forEach(k=>{
+      if(nextAssign[k]===empId && !!slotMeta[k]?.backup===toBackup) nextAssign[k]=null;
+    });
+    nextAssign[slotId] = empId;
+    onChange({ ...dayState, onDuty:nextOnDuty, assignments:nextAssign });
+  }
+  function onSlotDrop(e, slotId, slot) {
+    e.preventDefault();
+    setDragOver(null);
+    const empId = dragEmpId.current;
+    if(!empId) return;
+    assignToSlot(empId, slotId, slot);
+    dragEmpId.current = null;
+  }
+  const [picker, setPicker] = useState(null);
+  const [autoConf, setAutoConf] = useState(false);
+  function runAutoFill() {
+    if(!shiftUnitKey) return;
+    onChange(autoFillDay(roster, stations, shiftUnitKey, notes));
+    setAutoConf(false);
+  }
+  function requestAutoFill() { if(onDutyIds.length>0) setAutoConf(true); else runAutoFill(); }
+  function onDragEnd() { dragEmpId.current=null; setDragOver(null); }
+
+  const [confirmPending, setConfirmPending] = useState(null);
+
+  function requestRemoveFromDuty(emp) {
+    if (!onDutyIds.includes(emp.id)) return;
+    setConfirmPending({ type:"offduty", empId:emp.id, name:emp.name });
+  }
+  function requestClearSlot(slotId, empName) {
+    setConfirmPending({ type:"slot", slotId, name:empName });
+  }
+  function confirmRemove() {
+    if (!confirmPending) return;
+    if (confirmPending.type === "offduty") {
+      const nextA = {...assignments};
+      Object.keys(nextA).forEach(k=>{ if(nextA[k]===confirmPending.empId) nextA[k]=null; });
+      onChange({ ...dayState, onDuty:onDutyIds.filter(x=>x!==confirmPending.empId), assignments:nextA });
+    } else {
+      onChange({ ...dayState, onDuty:onDutyIds, assignments:{...assignments,[confirmPending.slotId]:null} });
+    }
+    setConfirmPending(null);
+  }
+
+  function toggleOnDuty(empId) {
+    const emp = roster.find(r=>r.id===empId);
+    if(emp?.absence) return;
+    if(onDutyIds.includes(empId)) { requestRemoveFromDuty(emp); }
+    else { onChange({ ...dayState, onDuty:[...onDutyIds,empId], assignments }); }
+  }
+
+  function updateNotes(val) {
+    onChange({ ...dayState, notes: val });
+  }
+
+  function unitOK(unit) {
+    if(unit.backup) return true;
+    return unit.slots.filter(sl => {
+      const empId = assignments[sl.id];
+      return empId && roster.find(e => e.id === empId);
+    }).length >= unit.minSlots;
+  }
+
+  const certCounts = useMemo(()=>{
+    const c={}; CERT_DEFS.forEach(cd=>{c[cd.key]=onDutyList.filter(e=>e.certs[cd.key]).length;});
+    return c;
+  },[onDutyList]);
+
+  const shiftUD = unitDef(shiftUnitKey);
+
+  function doPrint() {
+    const w=window.open("","_blank");
+    if(!w){ alert("Print blocked — please allow popups for this page and try again."); return; }
+
+    const today      = todayStr();
+    const dateLong   = fmtDateLong(today);
+    const unitLabel  = shiftUD ? shiftUD.label : "";
+    const logoSrc    = RULES.print?.logo === false ? null : getLogoSync();
+    const logoHtml   = logoSrc ? `<img src="${logoSrc}" alt="" style="height:38px;width:38px;object-fit:contain"/>` : "";
+    const generated  = new Date().toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+
+    // Cert summary for header strip
+    const certSummary = RULES.print?.certStrip === false ? "" : CERT_DEFS.map(cd => {
+      const n = onDutyList.filter(e=>e.certs[cd.key]).length;
+      return n > 0 ? `<span class="cert-pip"><span class="cert-count">${n}</span> ${cd.label}</span>` : "";
+    }).join("");
+
+    // Apparatus sections — each station is a row of unit cards
+    let apparatusHtml = "";
+    stations.forEach(st => {
+      let unitCards = "";
+      st.units.forEach(u => {
+        if (u.backup && !u.slots.some(sl => assignments[sl.id])) return; // backup unit prints only when someone is on it
+        const ok = unitOK(u);
+        let rows = "";
+        u.slots.forEach(sl => {
+          const emp = roster.find(e => e.id === assignments[sl.id]);
+          const displayName = emp ? escapeHtml(emp.name) : "";
+          rows += `<tr class="${emp?'filled':'open-row'}">
+            <td class="pos-label">${escapeHtml(sl.label)}</td>
+            <td class="pos-name">${displayName || '<span class="dash">—</span>'}</td>
+          </tr>`;
+        });
+        unitCards += `<div class="unit-card ${ok?"ok":"open"}">
+          <div class="unit-hdr">
+            <span class="unit-name">${escapeHtml(u.label)}</span>
+            <span class="unit-pill ${ok?"pill-ok":"pill-open"}">${u.backup?"BKP":ok?"✓":"○"}</span>
+          </div>
+          <table><tbody>${rows}</tbody></table>
+        </div>`;
+      });
+      apparatusHtml += `<div class="station-block">
+        <div class="station-rule"><span class="station-name">${escapeHtml(st.label)}</span></div>
+        <div class="unit-grid">${unitCards}</div>
+      </div>`;
+    });
+
+    // Unassigned — clean pill list
+    let unassignedHtml = "";
+    if (availableList.length && RULES.print?.unassigned !== false) {
+      const pills = availableList.map(e => `<span class="name-pill">${escapeHtml(e.name)}</span>`).join("");
+      unassignedHtml = `<div class="bottom-section">
+        <div class="bottom-label">Unassigned On-Duty &nbsp;<span class="bottom-count">${availableList.length}</span></div>
+        <div class="name-pills">${pills}</div>
+      </div>`;
+    }
+
+    // Recurring duties
+    let dutiesHtml = "";
+    if (duties && duties.length > 0) {
+      const rows = duties.map(d =>
+        `<div class="duty-row">
+          <span class="duty-title">${escapeHtml(d.title)}</span>
+          ${d.assignedTo ? `<span class="duty-assign">${escapeHtml(d.assignedTo)}</span>` : ""}
+        </div>`
+      ).join("");
+      dutiesHtml = `<div class="duties-block"><div class="duties-label">📋 Daily Duties</div>${rows}</div>`;
+    }
+
+    // Weekly duties
+    const DOW_KEYS = ["sun","mon","tue","wed","thu","fri","sat"];
+    const DOW_LABELS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    const todayDow = new Date(today+"T12:00:00").getDay(); // 0=Sun
+    let weeklyHtml = "";
+    if (weeklyDuties && DOW_KEYS.some(k => weeklyDuties[k]?.trim())) {
+      const cells = DOW_KEYS.map((k, i) => {
+        const isToday = i === todayDow;
+        const val = weeklyDuties[k] || "";
+        return `<div class="wd-cell ${isToday?"wd-today":""}">
+          <div class="wd-dow">${DOW_LABELS[i]}</div>
+          <div class="wd-val">${val ? escapeHtml(val) : '<span class="wd-empty">—</span>'}</div>
+        </div>`;
+      }).join("");
+      weeklyHtml = `<div class="weekly-block"><div class="duties-label">📅 Weekly Duties</div><div class="wd-grid">${cells}</div></div>`;
+    }
+
+    // Notes
+    let notesHtml = "";
+    if (notes && notes.trim() && RULES.print?.notes !== false) {
+      const safe = notes.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      notesHtml = `<div class="bottom-section">
+        <div class="bottom-label">Shift Notes</div>
+        <div class="notes-body">${safe}</div>
+      </div>`;
+    }
+
+    const h = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>HHFD Staffing · ${escapeHtml(dateLong)}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  font-family:Arial,Helvetica,sans-serif;
+  font-size:9.5px;
+  color:#111827;
+  background:#fff;
+  padding:10px 14px 32px;
+  line-height:1.3;
+  -webkit-print-color-adjust:exact;
+  print-color-adjust:exact;
+}
+
+/* ── PAGE HEADER ── */
+.page-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:7px;
+  gap:12px;
+  border-bottom:2px solid #111827;
+  padding-bottom:6px;
+}
+.dept{
+  font-size:16px;
+  font-weight:900;
+  letter-spacing:2px;
+  color:#111827;
+  text-transform:uppercase;
+  line-height:1.1;
+}
+.doc-sub{
+  font-size:8px;
+  font-weight:600;
+  color:#9ca3af;
+  letter-spacing:2px;
+  text-transform:uppercase;
+  margin-top:2px;
+}
+.hdr-right{
+  text-align:right;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.hdr-date{ font-size:10px; font-weight:700; color:#111827; }
+.hdr-unit{ font-size:9px; font-weight:600; color:#6b7280; }
+.hdr-count{
+  display:inline-block;
+  background:#111827;
+  color:#fff;
+  font-size:8.5px;
+  font-weight:800;
+  letter-spacing:.5px;
+  padding:1px 8px;
+  border-radius:20px;
+  align-self:flex-end;
+}
+
+/* ── CERT STRIP ── */
+.cert-strip{
+  display:flex;
+  gap:5px;
+  flex-wrap:wrap;
+  align-items:center;
+  background:#f8f9fb;
+  border:1px solid #e5e7eb;
+  border-radius:4px;
+  padding:3px 8px;
+  margin-bottom:7px;
+}
+.cert-pip{
+  font-size:8.5px;
+  font-weight:600;
+  color:#374151;
+  display:flex;
+  align-items:center;
+  gap:3px;
+}
+.cert-pip+.cert-pip::before{
+  content:"";
+  display:inline-block;
+  width:1px;height:9px;
+  background:#d1d5db;
+  margin-right:5px;
+}
+.cert-count{ font-weight:800; color:#111827; }
+
+/* ── STATION BLOCKS ── */
+.station-block{ margin-bottom:7px; }
+.station-rule{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin-bottom:4px;
+}
+.station-name{
+  font-size:8px;
+  font-weight:800;
+  text-transform:uppercase;
+  letter-spacing:1.5px;
+  color:#6b7280;
+  white-space:nowrap;
+}
+.station-rule::after{
+  content:"";
+  flex:1;
+  height:1px;
+  background:#e5e7eb;
+}
+.unit-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(130px,1fr));
+  gap:4px;
+}
+.unit-card{
+  border-radius:4px;
+  overflow:hidden;
+  border:1px solid #e5e7eb;
+}
+.unit-card.ok{ border-color:#a7f3d0; }
+.unit-hdr{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:2px 6px;
+  background:#f3f4f6;
+  border-bottom:1px solid #e5e7eb;
+}
+.unit-card.ok .unit-hdr{ background:#ecfdf5; border-bottom-color:#a7f3d0; }
+.unit-name{ font-size:8.5px; font-weight:700; color:#111827; }
+.unit-pill{ font-size:7px; font-weight:800; padding:1px 4px; border-radius:6px; }
+.pill-ok{ background:#d1fae5; color:#065f46; }
+.pill-open{ background:#f3f4f6; color:#9ca3af; }
+.unit-card table{ width:100%; border-collapse:collapse; }
+.unit-card tr.filled:not(:last-child) td{ border-bottom:1px solid #f9fafb; }
+.unit-card tr.open-row:not(:last-child) td{ border-bottom:1px dotted #f3f4f6; }
+.unit-card td{ padding:2px 6px; vertical-align:middle; }
+.pos-label{ font-size:8px; color:#9ca3af; font-weight:500; width:40%; }
+.pos-name{ font-size:8.5px; font-weight:600; color:#111827; }
+.dash{ color:#d1d5db; font-weight:400; }
+
+/* ── UNASSIGNED ── */
+.bottom-section{ margin-top:6px; padding-top:5px; border-top:1px solid #e5e7eb; }
+.bottom-label{
+  font-size:8px; font-weight:800; text-transform:uppercase;
+  letter-spacing:1.2px; color:#9ca3af; margin-bottom:4px;
+  display:flex; align-items:center; gap:5px;
+}
+.bottom-count{
+  background:#e5e7eb; color:#374151;
+  font-size:8px; font-weight:700;
+  padding:0 4px; border-radius:6px; letter-spacing:0;
+}
+.name-pills{ display:flex; flex-wrap:wrap; gap:3px; }
+.name-pill{
+  font-size:8.5px; font-weight:500; color:#374151;
+  background:#f3f4f6; border:1px solid #e5e7eb;
+  border-radius:3px; padding:0 5px; line-height:1.6;
+}
+
+/* ── NOTES ── */
+.notes-body{
+  font-size:9px; color:#374151; line-height:1.6;
+  white-space:pre-wrap; padding:4px 8px;
+  background:#f9fafb;
+  border-left:2px solid #374151;
+  border-radius:0 3px 3px 0;
+}
+
+/* ── DUTIES + WEEKLY — bottom 2-col strip ── */
+.duties-strip{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  margin-top:7px;
+  padding-top:6px;
+  border-top:1px solid #e5e7eb;
+}
+.duties-label{
+  font-size:8px; font-weight:800; text-transform:uppercase;
+  letter-spacing:1.2px; color:#9ca3af; margin-bottom:4px;
+}
+.duties-block{
+  padding:5px 7px;
+  background:#fffbeb;
+  border:1px solid #fde68a;
+  border-radius:4px;
+}
+.duty-row{
+  display:flex; align-items:baseline; gap:6px;
+  width:100%; padding:1px 0; font-size:8.5px;
+}
+.duty-row:not(:last-child){ border-bottom:1px solid #fef3c7; padding-bottom:2px; margin-bottom:2px; }
+.duty-title{ font-weight:700; color:#92400e; }
+.duty-assign{ font-weight:400; color:#78350f; }
+
+.weekly-block{
+  padding:5px 7px;
+  background:#f0f9ff;
+  border:1px solid #bae6fd;
+  border-radius:4px;
+}
+.wd-grid{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:2px;
+}
+.wd-cell{
+  text-align:center;
+  padding:2px 1px;
+  border-radius:3px;
+  background:#f8fafc;
+  border:1px solid #e2e8f0;
+}
+.wd-today{
+  background:#0ea5e9;
+  border-color:#0284c7;
+}
+.wd-today .wd-dow{ color:#fff; }
+.wd-today .wd-val{ color:#fff; font-weight:800; }
+.wd-dow{ font-size:7px; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; }
+.wd-val{ font-size:8px; font-weight:600; color:#111827; margin-top:1px; min-height:10px; word-break:break-word; }
+.wd-empty{ color:#d1d5db; }
+
+/* ── FOOTER ── */
+.page-footer{
+  position:fixed;
+  bottom:8px; left:14px; right:14px;
+  display:flex; justify-content:space-between;
+  font-size:7.5px; color:#d1d5db;
+  border-top:1px solid #f3f4f6;
+  padding-top:3px;
+}
+
+@media print{
+  body{ padding:6px 10px 28px; }
+  @page{ margin:6mm 8mm; size:letter portrait; }
+  .page-footer{ position:fixed; }
+}
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <div style="display:flex;align-items:center;gap:9px">
+    ${logoHtml}
+    <div>
+      <div class="dept">Huber Heights Division of Fire</div>
+      <div class="doc-sub">Daily Staffing Report</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div class="hdr-date">${dateLong}</div>
+    ${unitLabel ? `<div class="hdr-unit">${unitLabel}</div>` : ""}
+    <div class="hdr-count">${count} Personnel On Duty</div>
+  </div>
+</div>
+
+${count > 0 && certSummary ? `<div class="cert-strip">${certSummary}</div>` : ""}
+${apparatusHtml}
+${unassignedHtml}
+${notesHtml}
+${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div></div>"}${weeklyHtml || "<div></div>"}</div>` : ""}
+
+<div class="page-footer">
+  <span>Huber Heights Division of Fire &nbsp;·&nbsp; Daily Staffing</span>
+  <span>Generated ${generated}</span>
+</div>
+
+<script>window.onload=()=>{ window.print(); }<\/script>
+<\/body>
+<\/html>`;
+
+
+    w.document.write(h); w.document.close();
+  }
+
+  return (
+    <div className="board-grid" style={{ display:"grid", gridTemplateColumns:compact?"260px 1fr":"310px 1fr", gap:16, padding:compact?0:4 }}>
+      {/* ── LEFT: Roster panel ── */}
+      <div className="board-left" style={{ display:"flex", flexDirection:"column", gap:12 }}>
+        {/* Status hero card */}
+        <div style={{ background: countOK
+          ? C.greenDim
+          : C.redDim,
+          border:`2px solid ${countOK?C.greenBorder:C.redBorder}`,
+          borderRadius:14, padding:"14px 16px",
+          boxShadow: countOK ? C.staffedGlow : "none" }}>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
+            <div>
+              <div style={{ display:"flex", alignItems:"baseline", gap:6 }}>
+                <span style={{ fontSize:42, fontWeight:900, color:countOK?C.green:C.red, lineHeight:1,
+                  }}>{count}</span>
+                <span style={{ color:C.textMuted, fontSize:12, fontWeight:600 }}>on duty</span>
+              </div>
+              <div style={{ fontSize:10, color:C.textMuted, marginTop:2 }}>Target: {tMin} – {tMax}</div>
+            </div>
+            <div style={{ textAlign:"right", display:"flex", flexDirection:"column", gap:5, alignItems:"flex-end" }}>
+              <div style={{ fontSize:13, fontWeight:800, color:countOK?C.green:C.red,
+                background:countOK?C.greenDim:C.redDim, border:`1px solid ${countOK?C.greenBorder:C.redBorder}`,
+                borderRadius:8, padding:"4px 10px" }}>
+                {countOK ? "✓ VALID" : "⚠ INVALID"}
+              </div>
+              {shiftUD && <UnitBadge unitKey={shiftUnitKey}/>}
+            </div>
+          </div>
+          {count>0 && (
+            <div style={{ display:"flex", flexWrap:"wrap", gap:5 }}>
+              {CERT_DEFS.map(c=>(
+                <span key={c.key} style={{ background:"#FFFFFF", color:c.color,
+                  border:`1px solid ${c.color}70`, borderRadius:6, padding:"3px 8px",
+                  fontSize:11, fontWeight:700 }}>
+                  {c.label} {certCounts[c.key]}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Unassigned holding area */}
+        {availableList.length>0 && (
+          <div style={{ background:C.amberDim,
+            border:`1px solid ${C.amberBorder}`, borderRadius:12, padding:"11px 13px" }}>
+            <div style={{ fontSize:11, fontWeight:800, color:C.amber, marginBottom:8, letterSpacing:.8 }}>
+              ON DUTY — UNASSIGNED ({availableList.length})
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", gap:3 }}>
+              {availableList.map(e=>{
+                const ud=unitDef(e.unit);
+                return (
+                  <div key={e.id} draggable onDragStart={ev=>onDragStart(ev,e.id)} onDragEnd={onDragEnd}
+                    style={{ display:"flex", alignItems:"center", gap:6, padding:"6px 9px",
+                      borderRadius:7, cursor:"grab", userSelect:"none",
+                      background:ud?ud.bg:C.bg3, border:`1px solid ${ud?ud.border:C.border}`,
+                      transition:"transform .1s" }}>
+                    {ud && <div style={{ width:3, height:20, borderRadius:2, background:ud.color }}/>}
+                    <span style={{ fontSize:12, fontWeight:600, color:ud?ud.text:C.text,
+                      flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                      {e.name}
+                    </span>
+                    <span style={{ fontSize:10, color:C.textMuted }}>☰</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Full roster */}
+        <div style={{ ...base.card, padding:13 }}>
+          <div style={{ fontSize:11, fontWeight:800, color:C.textMuted, textTransform:"uppercase",
+            letterSpacing:1.2, marginBottom:9 }}>
+            Roster <span style={{ color:C.textMuted, fontWeight:400 }}>— click ✓ or drag to board</span>
+          </div>
+          <input style={{ ...base.input, marginBottom:9 }} placeholder="Search name…"
+            value={rosterQ} onChange={e=>setRosterQ(e.target.value)}/>
+          <div style={{ fontSize:9, fontWeight:800, color:C.textMuted, textTransform:"uppercase",
+            letterSpacing:1, marginBottom:5 }}>Filter by Cert</div>
+          <div style={{ display:"flex", gap:4, flexWrap:"wrap", marginBottom:8 }}>
+            <FilterPill label="All" active={!certFilt&&!unitFilt} color={C.textSub}
+              onClick={()=>{setCertFilt(null);setUnitFilt(null);}}/>
+            {CERT_DEFS.map(c=>(
+              <FilterPill key={c.key} label={c.label} active={certFilt===c.key} color={c.color}
+                onClick={()=>{setCertFilt(p=>p===c.key?null:c.key);setUnitFilt(null);}}/>
+            ))}
+          </div>
+          <div style={{ fontSize:9, fontWeight:800, color:C.textMuted, textTransform:"uppercase",
+            letterSpacing:1, marginBottom:5 }}>Filter by Unit</div>
+          <div style={{ display:"flex", gap:4, flexWrap:"wrap", marginBottom:9 }}>
+            {UNIT_DEFS.map(u=>(
+              <FilterPill key={u.key} label={u.label} active={unitFilt===u.key} color={u.color}
+                onClick={()=>{setUnitFilt(p=>p===u.key?null:u.key);setCertFilt(null);}}/>
+            ))}
+          </div>
+          <div style={{ maxHeight:compact?220:310, overflowY:"auto", display:"flex", flexDirection:"column", gap:3 }}>
+            {filteredRoster.map(emp=>{
+              const onDuty   = onDutyIds.includes(emp.id);
+              const assigned = assignedSet.has(emp.id);
+              const absent   = !!emp.absence;
+              const ud       = unitDef(emp.unit);
+              return (
+                <div key={emp.id}
+                  draggable={!absent}
+                  onDragStart={ev=>onDragStart(ev,emp.id)}
+                  onDragEnd={onDragEnd}
+                  onClick={()=>!absent&&toggleOnDuty(emp.id)}
+                  style={{ display:"flex", alignItems:"center", gap:7, padding:"6px 9px",
+                    borderRadius:7, cursor:absent?"default":"pointer",
+                    background: absent ? C.bg1 : onDuty ? (ud?ud.bg:C.greenDim) : C.bg1,
+                    border:`1px solid ${absent?C.border:onDuty?(ud?ud.border:C.greenBorder):C.border}`,
+                    opacity:absent?.4:1, transition:"background .12s,border .12s", userSelect:"none" }}>
+                  {ud && !absent && <div style={{ width:3, height:24, borderRadius:2, background:ud.color }}/>}
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontSize:12, fontWeight:onDuty?700:400,
+                      color:absent?C.textMuted:onDuty?(ud?ud.text:C.green):C.text,
+                      whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                      {emp.name}{emp.rank && <span style={{ fontSize:9, fontWeight:600, color:C.textMuted, marginLeft:6 }}>{emp.rank}</span>}
+                    </div>
+                    <div style={{ marginTop:3 }}>
+                      {absent ? <AbsenceBadge absKey={emp.absence}/> : <CertChips certs={emp.certs} secondaryFFIC={emp.secondaryFFIC}/>}
+                    </div>
+                  </div>
+                  <div style={{ display:"flex", gap:4, alignItems:"center", flexShrink:0 }}>
+                    {ud && !absent && <UnitBadge unitKey={emp.unit} small/>}
+                    {!absent && (
+                      <span style={{ fontSize:16, fontWeight:700,
+                        color: onDuty ? (assigned?C.navy:(ud?ud.text:C.green)) : C.textMuted,
+                        lineHeight:1 }}>
+                        {onDuty ? (assigned ? "📌" : "✓") : "+"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {filteredRoster.length===0 && (
+              <div style={{ color:C.textMuted, fontSize:12, padding:"16px 0", textAlign:"center" }}>No results</div>
+            )}
+          </div>
+        </div>
+
+        {/* Action buttons */}
+        {!compact && (
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+            <Btn onClick={requestAutoFill} variant="primary" disabled={!shiftUnitKey} style={{ flexBasis:"100%", justifyContent:"center" }}
+              title="Put this unit's people on duty and seat them by home station">⚡ Auto-fill {shiftUD?.label||""}</Btn>
+            <Btn onClick={doPrint} variant="secondary" style={{ flex:1, justifyContent:"center" }}>🖨 Print</Btn>
+            <Btn onClick={()=>setResetConf(true)} variant="danger" style={{ flex:1, justifyContent:"center" }}>↺ Reset</Btn>
+          </div>
+        )}
+        {compact && (
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+            <Btn onClick={requestAutoFill} variant="primary" size="sm" disabled={!shiftUnitKey}>⚡ Auto-fill {shiftUD?.label||""}</Btn>
+            <Btn onClick={doPrint} variant="secondary" size="sm">🖨 Print</Btn>
+            <Btn onClick={()=>setResetConf(true)} variant="danger" size="sm">↺ Reset Day</Btn>
+          </div>
+        )}
+      </div>
+
+      {/* ── RIGHT: Apparatus + Notes ── */}
+      <div className="board-right" style={{ display:"flex", flexDirection:"column", gap:16 }}>
+
+        {onDutyIds.length===0 && shiftUnitKey && (
+          <div style={{ background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:12, padding:"12px 14px",
+            display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
+            <div style={{ flex:1, minWidth:200 }}>
+              <div style={{ fontWeight:800, fontSize:13, color:C.navy }}>Start the day</div>
+              <div style={{ fontSize:12, color:C.textSub, marginTop:2 }}>
+                Loads {shiftUD?.label} onto the board by home station. You adjust from there.
+              </div>
+            </div>
+            <Btn onClick={runAutoFill} variant="primary">⚡ Auto-fill {shiftUD?.label}</Btn>
+          </div>
+        )}
+        {/* Recurring duties display */}
+        <RecurringDutiesPanel duties={duties}/>
+
+        {/* Apparatus drop zones */}
+        {stations.map(station=>{
+          const realUnits   = station.units.filter(u=>!u.backup);
+          const allUnitsOK  = realUnits.every(u=>unitOK(u));
+          const someUnitsOK = realUnits.some(u=>unitOK(u));
+          return (
+            <div key={station.id}
+              className={allUnitsOK?"staffed-card":""}
+              style={{ background: allUnitsOK
+                ? C.staffedBg
+                : C.bg1,
+                border:`1px solid ${allUnitsOK?C.staffedBorder:station.color+"60"}`,
+                borderRadius:14, padding:16,
+                boxShadow: "none" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:14 }}>
+                <div style={{ width:5, height:26, borderRadius:3, background:station.color,
+                  flexShrink:0 }}/>
+                <span style={{ fontWeight:900, fontSize:16, color:C.text, flex:1, letterSpacing:.2 }}>{station.label}</span>
+                <span style={{ fontSize:11, fontWeight:800, padding:"4px 10px", borderRadius:8,
+                  background: allUnitsOK ? C.greenDim : someUnitsOK ? C.amberDim : C.bg2,
+                  color: allUnitsOK ? C.green : someUnitsOK ? C.amber : C.textMuted,
+                  border:`1px solid ${allUnitsOK?C.greenBorder:someUnitsOK?C.amberBorder:C.border}` }}>
+                  {allUnitsOK ? "✓ All Staffed" : someUnitsOK ? "Partial" : "Open"}
+                </span>
+              </div>
+              <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(190px,1fr))", gap:10 }}>
+                {station.units.map(unit=>{
+                  const ok = unitOK(unit);
+                  return (
+                    <div key={unit.id}
+                      style={{ background: ok ? C.staffedBg : C.bg0,
+                        border:`1px solid ${ok?C.staffedBorder:C.border}`,
+                        borderRadius:10, padding:12,
+                        boxShadow: "none",
+                        transition:"all .3s" }}>
+                      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
+                        <span style={{ fontWeight:700, fontSize:12, color:ok&&!unit.backup?C.green:C.textSub }}>{unit.label}</span>
+                        <span style={{ fontSize:10, fontWeight:800,
+                          color:ok?C.green:C.textMuted,
+                          background:ok?C.greenDim:C.bg2,
+                          border:`1px solid ${ok?C.greenBorder:C.border}`,
+                          borderRadius:6, padding:"2px 7px" }}>
+                          {unit.backup ? "BACKUP" : ok ? "✓ STAFFED" : "OPEN"}
+                        </span>
+                      </div>
+                      <div style={{ display:"flex", flexDirection:"column", gap:5 }}>
+                        {unit.slots.map(slot=>{
+                          const empId   = assignments[slot.id];
+                          const emp     = empId ? roster.find(e=>e.id===empId) : null; // null if deleted
+                          const ud      = emp ? unitDef(emp.unit) : null;
+                          const cd      = slot.requiredCert ? certDef(slot.requiredCert) : null;
+                          const hovering = dragOver===slot.id;
+                          return (
+                            <div key={slot.id} onClick={()=>setPicker({slotId:slot.id,slot,unitLabel:unit.label,empId:emp?.id||null})}
+                              onDragEnter={ev=>ev.preventDefault()}
+                              onDragOver={ev=>onSlotDragOver(ev,slot.id,slot)}
+                              onDragLeave={ev=>{if(!ev.currentTarget.contains(ev.relatedTarget))setDragOver(null);}}
+                              onDrop={ev=>onSlotDrop(ev,slot.id,slot)}
+                              style={{ display:"flex", alignItems:"center", gap:6 }}>
+                              <div style={{ flex:1,
+                                background: hovering ? C.bg4 : emp ? C.bg2 : C.bg1,
+                                border:`2px ${hovering?"dashed":"solid"} ${hovering?C.accent:emp?C.borderHi:C.border}`,
+                                borderRadius:8, padding:"7px 10px", minHeight:36,
+                                display:"flex", alignItems:"center", justifyContent:"space-between",
+                                transition:"all .12s",
+                                boxShadow: hovering ? `0 0 0 3px ${C.accent}30` : "none",
+                                cursor: emp ? "default" : "copy" }}>
+                                {emp ? (
+                                  <div draggable onDragStart={ev=>onDragStart(ev,emp.id)} onDragEnd={onDragEnd}
+                                    style={{ display:"flex", alignItems:"center", gap:6, minWidth:0, cursor:"grab" }}>
+                                    {ud && <div style={{ width:3, height:22, borderRadius:2, background:ud.color, flexShrink:0 }}/>}
+                                    <span style={{ fontSize:12, fontWeight:600, color:C.text,
+                                      whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                                      {emp.name}
+                                    </span>
+                                    {ud && <UnitBadge unitKey={emp.unit} small/>}
+                                  </div>
+                                ) : (
+                                  <span style={{ fontSize:11, color: hovering ? C.navy : C.textMuted,
+                                    fontWeight: hovering ? 700 : 400 }}>
+                                    {hovering ? "📥 Drop here" : (
+                                      <>
+                                        {slot.label}
+                                        {cd && <span style={{ color:cd.color, marginLeft:5, fontSize:10, fontWeight:700 }}>[{cd.label}]</span>}
+                                      </>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                              {emp && (
+                                <Btn onClick={(ev)=>{ev.stopPropagation();requestClearSlot(slot.id, emp.name);}} variant="danger" size="sm"
+                                  style={{ padding:"5px 9px" }}>✕</Btn>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Notes panel — always at the bottom of the right column */}
+        <NotesPanel notes={notes} onChange={updateNotes}/>
+
+      </div>
+
+      {/* Removal confirmation */}
+      {confirmPending && (
+        <div style={{ position:"fixed", inset:0, zIndex:490,
+          display:"flex", alignItems:"center", justifyContent:"center" }}
+          onClick={()=>setConfirmPending(null)}>
+          <div onClick={e=>e.stopPropagation()}
+            style={{ background:C.bg2, border:`1px solid ${C.redBorder}`,
+              borderRadius:12, padding:"16px 20px", maxWidth:320, width:"90%",
+              boxShadow:"0 8px 30px #1A1A2E40, 0 0 0 1px #E2A9A2",
+              display:"flex", flexDirection:"column", gap:12 }}>
+            <div>
+              <div style={{ fontSize:13, fontWeight:800, color:C.red, marginBottom:4 }}>
+                {confirmPending.type==="offduty" ? "Remove from duty?" : "Remove from slot?"}
+              </div>
+              <div style={{ fontSize:12, color:C.textSub, lineHeight:1.5 }}>
+                <b style={{ color:C.text }}>{confirmPending.name}</b>
+                {confirmPending.type==="offduty"
+                  ? " will be removed from duty and unassigned from all trucks."
+                  : " will be removed from this slot but stays on duty."}
+              </div>
+            </div>
+            <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
+              <Btn onClick={()=>setConfirmPending(null)} variant="ghost" size="sm">Keep</Btn>
+              <Btn onClick={confirmRemove} variant="danger" size="sm">Yes, Remove</Btn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {picker && (
+        <SlotPicker picker={picker} roster={roster} onDutyIds={onDutyIds} assignedSet={assignedSet}
+          onClose={()=>setPicker(null)}
+          onPick={(empId)=>{ assignToSlot(empId, picker.slotId, picker.slot); setPicker(null); }}
+          onClear={picker.empId ? ()=>{ onChange({ ...dayState, assignments:{...assignments,[picker.slotId]:null} }); setPicker(null); } : null}/>
+      )}
+      {autoConf && (
+        <Confirm msg={`Replace the current on-duty list and seats with ${shiftUD?.label||"the shift unit"}'s roster, seated by home station? Notes are kept. Medic 24 (backup) is never filled.`}
+          yesLabel="Auto-fill" yesVariant="primary" onYes={runAutoFill} onNo={()=>setAutoConf(false)}/>
+      )}
+      {resetConf && (
+        <Confirm msg="Clear all on-duty selections and assignments for this day?"
+          yesLabel="Reset Day" yesVariant="danger"
+          onYes={()=>{ onChange({...emptyDay()}); setResetConf(false); }}
+          onNo={()=>setResetConf(false)}/>
+      )}
+    </div>
+  );
+}
+
+// Tap-to-assign: the touch-friendly twin of drag & drop.
+function SlotPicker({ picker, roster, onDutyIds, assignedSet, onPick, onClear, onClose }) {
+  const [all, setAll] = useState(false);
+  const [q, setQ] = useState("");
+  let list = roster.filter(e=>!e.absence && meetsReq(e, picker.slot.requiredCert));
+  if(!all) list = list.filter(e=>onDutyIds.includes(e.id));
+  if(q) list = list.filter(e=>e.name.toLowerCase().includes(q.toLowerCase()));
+  list.sort((a,b)=>(assignedSet.has(a.id)-assignedSet.has(b.id)) || a.name.localeCompare(b.name));
+  const cd = picker.slot.requiredCert ? certDef(picker.slot.requiredCert) : null;
+  return (
+    <Modal title={`${picker.unitLabel}: ${picker.slot.label}`} onClose={onClose} width={420}>
+      <div style={{ fontSize:12, color:C.textSub, marginBottom:10 }}>
+        {cd ? `Showing people who qualify as ${cd.label}.` : "Anyone can fill this seat."} Unassigned people are listed first.
+      </div>
+      <input style={{ ...base.input, marginBottom:8 }} placeholder="Search name…" value={q} onChange={e=>setQ(e.target.value)}/>
+      <div style={{ display:"flex", gap:6, marginBottom:10 }}>
+        <FilterPill label="On duty" active={!all} color={C.navy} onClick={()=>setAll(false)}/>
+        <FilterPill label="Whole roster" active={all} color={C.navy} onClick={()=>setAll(true)}/>
+      </div>
+      <div style={{ display:"flex", flexDirection:"column", gap:4, maxHeight:"46vh", overflowY:"auto" }}>
+        {list.map(e=>{
+          const ud = unitDef(e.unit);
+          return (
+            <button key={e.id} onClick={()=>onPick(e.id)}
+              style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 11px", borderRadius:8, cursor:"pointer",
+                background:C.bg1, border:`1px solid ${e.id===picker.empId?C.accent:C.border}`, textAlign:"left" }}>
+              {ud && <div style={{ width:3, height:22, borderRadius:2, background:ud.color }}/>}
+              <span style={{ flex:1, fontSize:14, fontWeight:700, color:C.text }}>{e.name}
+                <span style={{ fontSize:10, fontWeight:600, color:C.textMuted, marginLeft:6 }}>{e.rank}</span></span>
+              {assignedSet.has(e.id) && <span style={{ fontSize:10, color:C.textMuted }}>📌 seated</span>}
+              {!onDutyIds.includes(e.id) && <span style={{ fontSize:10, color:C.amber }}>off board</span>}
+            </button>
+          );
+        })}
+        {list.length===0 && <div style={{ color:C.textMuted, fontSize:13, padding:"14px 0", textAlign:"center" }}>Nobody qualifies{all?"":" on duty. Try Whole roster."}</div>}
+      </div>
+      <div style={{ display:"flex", gap:8, justifyContent:"flex-end", marginTop:14 }}>
+        {onClear && <Btn onClick={onClear} variant="danger">Clear seat</Btn>}
+        <Btn onClick={onClose} variant="ghost">Cancel</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+export default DayBoard;

@@ -1,0 +1,237 @@
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import * as K from "./lib/core.js";
+import { CERT_DEFS, UNIT_DEFS, RANKS, RULES, ABSENCE_DEFS, unitDef, absenceDef, certDef, meetsReq, uid, todayStr, daysBetween, getShiftUnit, getMonthShifts, fmtDateLong, fmtDateShort, emptyDay, escapeHtml, buildSlotMeta, emptyCerts, withRankCerts, assignDisplayNames, sortRoster } from "./lib/core.js";
+import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, Confirm, FilterPill, NotesPanel, RecurringDutiesPanel } from "./ui.jsx";
+
+import DayBoard from "./DayBoard.jsx";
+function CalibrateCard({ onSet }) {
+  const today = todayStr();
+  return (
+    <div style={{...base.card, maxWidth:520, margin:"10px auto"}}>
+      <SectionTitle sub="The app needs one fact to know who is working every day: which unit is on duty today. You can change it later under Planner → Shift Calendar.">
+        Set the shift calendar
+      </SectionTitle>
+      <div style={{fontSize:13,fontWeight:700,color:C.text,margin:"4px 0 12px"}}>Which unit is on duty today ({fmtDateLong(today)})?</div>
+      <div style={{display:"flex",gap:8}}>
+        {UNIT_DEFS.map(u=>(
+          <button key={u.key} onClick={()=>onSet({date:today,unit:u.key})}
+            style={{flex:1,padding:"16px 8px",borderRadius:10,cursor:"pointer",fontWeight:900,fontSize:15,
+              background:u.bg,color:u.text,border:`2px solid ${u.color}`}}>{u.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresholds, weeklyDuties, setAnchor }) {
+  const today = todayStr();
+  if(!anchor) return <div style={{padding:14}}><CalibrateCard onSet={setAnchor}/></div>;
+  const shiftUnit = getShiftUnit(anchor, today);
+  const shiftUD   = unitDef(shiftUnit);
+  return (
+    <div style={{padding:14}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
+        <div style={{flex:1}}>
+          <div style={{fontSize:13,fontWeight:700,color:C.text}}>{fmtDateLong(today)}</div>
+          <div style={{fontSize:11,color:shiftUD?.text,fontWeight:700,marginTop:2}}>{shiftUD?.label}</div>
+        </div>
+        {(()=>{ const n=dayState.onDuty.length, ok=n>=(thresholds?.min??16)&&n<=(thresholds?.max??20);
+          return <span style={{fontSize:12,fontWeight:900,borderRadius:8,padding:"5px 10px",
+            background:ok?C.greenDim:C.redDim,color:ok?C.green:C.red,border:`1px solid ${ok?C.greenBorder:C.redBorder}`}}>
+            {n} on duty {ok?"✓":"⚠"}</span>; })()}
+        {shiftUD&&<UnitBadge unitKey={shiftUnit}/>}
+      </div>
+      <DayBoard roster={roster} stations={stations} dayState={dayState} onChange={onChange}
+        shiftUnitKey={shiftUnit} duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}/>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// PLANNER TAB
+// ════════════════════════════════════════════════════════════════════════════
+function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, setAnchor, duties, thresholds, weeklyDuties }) {
+  const now = new Date();
+  const [viewYear,  setViewYear]  = useState(now.getFullYear());
+  const [viewMonth, setViewMonth] = useState(now.getMonth());
+  const [selected,  setSelected]  = useState(null);
+  const [copyConf,  setCopyConf]  = useState(null);
+  const [copyNoSrc, setCopyNoSrc] = useState(false);
+  const [resetConf, setResetConf] = useState(null);
+  const [editAnchor,setEditAnchor]= useState(false);
+
+  const calDays = useMemo(()=>getMonthShifts(viewYear,viewMonth,anchor),[viewYear,viewMonth,anchor]);
+
+  function getDayState(date) {
+    return plannerDays.find(d=>d.date===date) || {date,...emptyDay()};
+  }
+  function updateDay(date, state) {
+    const exists = plannerDays.find(d=>d.date===date);
+    const next = exists ? plannerDays.map(d=>d.date===date?{...state,date}:d) : [...plannerDays,{...state,date}];
+    setPlannerDays(next);
+  }
+  function resetDay(date) {
+    setPlannerDays(plannerDays.filter(d=>d.date!==date));
+    setResetConf(null); setSelected(null);
+  }
+  function copyToday(date) {
+    const src = plannerDays.filter(d=>d.date<date&&d.onDuty.length>0).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    if(!src){ setCopyConf(null); setCopyNoSrc(true); return; }
+    updateDay(date,{onDuty:[...src.onDuty],assignments:{...src.assignments},notes:src.notes??""});
+    setCopyConf(null);
+  }
+
+  const prevMonth=()=>{ if(viewMonth===0){setViewYear(y=>y-1);setViewMonth(11);}else setViewMonth(m=>m-1); };
+  const nextMonth=()=>{ if(viewMonth===11){setViewYear(y=>y+1);setViewMonth(0);}else setViewMonth(m=>m+1); };
+  const monthName=new Date(viewYear,viewMonth,1).toLocaleDateString("en-US",{month:"long",year:"numeric"});
+
+  const selectedDayState = selected ? getDayState(selected) : null;
+  const selectedUnit     = selected ? getShiftUnit(anchor, selected) : null;
+  const tMin = thresholds?.min ?? 16;
+  const tMax = thresholds?.max ?? 20;
+
+  const firstDow   = new Date(viewYear,viewMonth,1).getDay();
+  const totalCells = Math.ceil((firstDow + calDays.length)/7)*7;
+  const cells = [];
+  for(let i=0;i<totalCells;i++){
+    const dayIdx=i-firstDow;
+    cells.push(dayIdx>=0&&dayIdx<calDays.length ? calDays[dayIdx] : null);
+  }
+
+  if(!anchor) return <div style={{padding:14}}><CalibrateCard onSet={setAnchor}/></div>;
+  return (
+    <div style={{display:"flex",flexDirection:"column",minHeight:"calc(100vh - 62px)"}}>
+      <div style={{padding:16,overflowY:"auto"}}>
+        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}>
+          <Btn onClick={prevMonth} variant="secondary" size="sm">‹</Btn>
+          <span style={{fontWeight:800,fontSize:16,flex:1,textAlign:"center"}}>{monthName}</span>
+          <Btn onClick={nextMonth} variant="secondary" size="sm">›</Btn>
+          <Btn onClick={()=>setEditAnchor(true)} variant="ghost" size="sm">⚙ Shift Calendar</Btn>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:4,marginBottom:4}}>
+          {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>(
+            <div key={d} style={{textAlign:"center",fontSize:11,fontWeight:700,color:C.textMuted,padding:"4px 0"}}>{d}</div>
+          ))}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:4}}>
+          {cells.map((day,i)=>{
+            if(!day) return <div key={i}/>;
+            const ud=unitDef(day.unit);
+            const ds=getDayState(day.date);
+            const hasData=ds.onDuty.length>0;
+            const countOK=ds.onDuty.length>=tMin&&ds.onDuty.length<=tMax;
+            const hasNotes=!!(ds.notes&&ds.notes.trim());
+            return (
+              <div key={day.date} onClick={()=>setSelected(day.date)}
+                style={{borderRadius:10,padding:"10px 8px",cursor:"pointer",minHeight:80,
+                  background:ud?.bg||C.bg2,
+                  border:`2px solid ${day.isToday?C.accent:(ud?.border||C.border)}`,
+                  boxShadow:day.isToday?`0 0 0 2px ${C.accent}40`:"none",
+                  transition:"all .12s",display:"flex",flexDirection:"column",gap:4,alignItems:"center"}}>
+                <div style={{fontSize:13,fontWeight:800,color:day.isToday?C.navy:(ud?ud.text:C.textMuted)}}>{day.day}</div>
+                <span style={{fontSize:10,fontWeight:800,color:ud?.text,background:ud?.color+"30",
+                  border:`1px solid ${ud?.border}`,borderRadius:4,padding:"2px 6px"}}>{ud?.label}</span>
+                {hasData
+                  ? <span style={{fontSize:10,fontWeight:700,color:countOK?C.green:C.amber}}>{ds.onDuty.length} on duty</span>
+                  : <span style={{fontSize:10,color:C.textMuted}}>tap to plan</span>}
+                {hasNotes && <span style={{fontSize:9,color:C.accentHov}}>📝</span>}
+              </div>
+            );
+          })}
+        </div>
+        <div style={{display:"flex",gap:14,marginTop:16,flexWrap:"wrap"}}>
+          {UNIT_DEFS.map(u=>(
+            <span key={u.key} style={{display:"flex",alignItems:"center",gap:5,fontSize:11,color:u.text}}>
+              <span style={{width:10,height:10,borderRadius:2,background:u.color,display:"inline-block"}}/>
+              {u.label}
+            </span>
+          ))}
+          <span style={{fontSize:11,color:C.textMuted}}>📝 = has notes · Click any day to open full staffing board</span>
+        </div>
+      </div>
+
+      {/* Full-screen day modal */}
+      {selected && (
+        <div style={{position:"fixed",inset:0,background:C.bg0,zIndex:450,
+          display:"flex",flexDirection:"column"}}>
+          <div style={{background:C.bg2,borderBottom:`1px solid ${C.border}`,
+            padding:"12px 20px",display:"flex",alignItems:"center",gap:12,flexShrink:0,
+            boxShadow:"0 2px 10px #1A1A2E20"}}>
+            <div style={{flex:1}}>
+              <div style={{fontWeight:900,fontSize:16,color:C.text}}>{fmtDateLong(selected)}</div>
+              <div style={{fontSize:11,color:unitDef(selectedUnit)?.text,fontWeight:700,marginTop:2}}>
+                {unitDef(selectedUnit)?.label}
+              </div>
+            </div>
+            <div style={{display:"flex",gap:8,alignItems:"center"}}>
+              <Btn onClick={()=>setCopyConf(selected)} variant="secondary" size="sm">📋 Copy Previous</Btn>
+              <Btn onClick={()=>setResetConf(selected)} variant="danger" size="sm">↺ Reset</Btn>
+              <Btn onClick={()=>setSelected(null)} variant="ghost" size="sm" style={{fontSize:18,padding:"4px 10px"}}>✕</Btn>
+            </div>
+          </div>
+          <div style={{flex:1,overflowY:"auto",padding:16}}>
+            <DayBoard roster={roster} stations={stations} dayState={selectedDayState}
+              onChange={state=>updateDay(selected,state)} shiftUnitKey={selectedUnit}
+              compact duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}/>
+          </div>
+        </div>
+      )}
+
+      {editAnchor&&<RotationModal anchor={anchor} onSave={a=>{setAnchor(a);setEditAnchor(false);}} onClose={()=>setEditAnchor(false)}/>}
+      {copyConf&&(
+        <Confirm msg="Copy the most recently planned shift's roster and assignments to this day?"
+          yesLabel="Copy" yesVariant="primary" onYes={()=>copyToday(copyConf)} onNo={()=>setCopyConf(null)}/>
+      )}
+      {copyNoSrc&&(
+        <Modal title="Nothing to Copy" onClose={()=>setCopyNoSrc(false)} width={360}>
+          <p style={{margin:"0 0 16px",color:C.textSub,lineHeight:1.7,fontSize:14}}>
+            No previously planned shift found to copy from. Plan a shift on an earlier date first.
+          </p>
+          <div style={{display:"flex",justifyContent:"flex-end"}}>
+            <Btn onClick={()=>setCopyNoSrc(false)} variant="primary">OK</Btn>
+          </div>
+        </Modal>
+      )}
+      {resetConf&&(
+        <Confirm msg={`Reset all staffing for ${fmtDateShort(resetConf)}?`} yesLabel="Reset"
+          onYes={()=>resetDay(resetConf)} onNo={()=>setResetConf(null)}/>
+      )}
+    </div>
+  );
+}
+function RotationModal({ anchor, onSave, onClose }) {
+  const [date, setDate] = useState(anchor?.date || todayStr());
+  const [unit, setUnit] = useState(anchor?.unit || "1");
+  return (
+    <Modal title="⚙ Shift Calendar" onClose={onClose} width={380}>
+      <p style={{color:C.textSub,fontSize:13,marginTop:0,lineHeight:1.6}}>
+        Set a known reference point: pick a date and which unit was on duty that day at 0730.
+      </p>
+      <div style={{display:"flex",flexDirection:"column",gap:14}}>
+        <div>
+          <label style={base.lbl}>Reference Date</label>
+          <input type="date" style={base.input} value={date} onChange={e=>setDate(e.target.value)}/>
+        </div>
+        <div>
+          <label style={base.lbl}>Unit On Duty That Day</label>
+          <div style={{display:"flex",gap:8}}>
+            {UNIT_DEFS.map(u=>(
+              <button key={u.key} onClick={()=>setUnit(u.key)}
+                style={{flex:1,padding:"10px 8px",borderRadius:8,cursor:"pointer",fontWeight:800,fontSize:13,
+                  background:unit===u.key?u.bg:"transparent",color:unit===u.key?u.text:u.color,
+                  border:`2px solid ${unit===u.key?u.color:C.border}`}}>
+                {u.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div style={{display:"flex",gap:10,justifyContent:"flex-end"}}>
+          <Btn onClick={onClose} variant="ghost">Cancel</Btn>
+          <Btn onClick={()=>onSave({date,unit})} variant="primary">Save</Btn>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export { TodayTab, PlannerTab, RotationModal, CalibrateCard };
