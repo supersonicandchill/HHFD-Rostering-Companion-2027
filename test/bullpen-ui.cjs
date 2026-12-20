@@ -101,15 +101,17 @@ let bad = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if
   ok(d.half && d.half[id("Simpson")] === "first" && (await bigCount()) === 4.5, "half shift (first half): count 4.5 and saved");
   ok(/½ 1st half/.test(await text()), "the row shows the label");
   await click(`[data-half-btn="${id("Simpson")}"]`); await sleep(120); d = await day(); ok(d.half[id("Simpson")] === "second", "second tap: second half");
-  const pSeat = seatOf(id("Pickles")); await page.evaluate(() => { const seat = [...document.querySelectorAll("div")].filter((d) => d.offsetParent && d.style.minHeight === "36px" && d.innerText.trim().startsWith("Pickles"))[0]; seat.parentElement.querySelector("[data-half-btn]").click(); }); await sleep(150); d = await day();
-  ok(d.half[id("Pickles")] === "first" && (await bigCount()) === 4, "half shift on a SEATED person (Pickles in " + pSeat + "): count 4.0 (4.5 - 0.5)");
-  ok(await page.evaluate(() => !!document.querySelector('[data-half-tag="1"]')), "the seat shows the half-shift tag");
+  const pSeat = seatOf(id("Pickles")); await click(`[data-split-btn="${pSeat}"]`); await sleep(150); d = await day();
+  ok(d.split && d.split[pSeat] && !d.split[pSeat].id2 && (await bigCount()) === 4, "splitting a SEATED person's seat (Pickles in " + pSeat + "): she counts 0.5 until a 2nd rider is added => 4.0");
+  ok(await page.evaluate((s) => !!document.querySelector(`[data-split-block="${s}"]`), pSeat), "the seat shows the split block (2nd rider slot + note)");
+  await click(`[data-split-btn="${pSeat}"]`); await sleep(120); d = await day(); ok(!(d.split && d.split[pSeat]) && (await bigCount()) === 4.5, "tapping 1/2 again goes back to one rider (count back to 4.5)");
+  await click(`[data-split-btn="${pSeat}"]`); await sleep(120);
   await click(`[data-offduty-btn="${id("Simpson")}"]`); await sleep(150); d = await day();
   ok(!d.half[id("Simpson")] && (await bigCount()) === 3.5, "removing a half-shift person from duty also clears the half mark (count 3.5)");
 
   // ---- 8. survives a reload
   await page.reload({ waitUntil: "networkidle0" }); await sleep(300); d = await day();
-  ok(d.floats.join() === [id("Hibbert"), id("Pickles")].join() && d.half[id("Pickles")] === "first" && (await bigCount()) === 3.5, "floats, half marks and count survive a reload");
+  ok(d.floats.join() === [id("Hibbert"), id("Pickles")].join() && d.split && d.split[pSeat] && (await bigCount()) === 3.5, "floats, half marks and count survive a reload");
 
   // ---- 9. legacy data holding the old backup unit is cleaned on load
   await page.evaluate(() => { const st = JSON.parse(localStorage.getItem("hhfd_v3_stations") || "null") || null; return st; });

@@ -3,6 +3,8 @@ import { unitDef, UNIT_DEFS, todayStr, getShiftUnit, fmtDateShort, escapeHtml, s
 import { getLogoSync } from "./lib/logo.js";
 import { setEntry, getEntry, clearStation, unitShiftDates, duplicatesOnDate } from "./lib/rotation.js";
 import { C, Btn, base, SectionTitle, Confirm } from "./ui.jsx";
+import { UnitModal } from "./Apparatus.jsx";
+import { uid } from "./lib/core.js";
 
 // ─── ROTATIONS = AN ENTRY SPOT, NOT A BUILDER ────────────────────────────────
 // You type in what your rotation already IS: for one unit and one station, which person
@@ -35,13 +37,15 @@ function printTable(title, sub, matrix) {
   w.document.close();
 }
 
-export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly, onAddStation }) {
-  const realStations = useMemo(() => stations.filter((s) => s.units.some((u) => u.slots.length)), [stations]);
+export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly, onAddStation, setStations }) {
+  const realStations = useMemo(() => stations.filter((s) => s.units.length), [stations]);
   const [unit, setUnit] = useState(activeUnit || "1");
   const [stationId, setStationId] = useState(null);
   const [from, setFrom] = useState(todayStr());
   const [count, setCount] = useState(10);
   const [clearConf, setClearConf] = useState(false);
+  const [editUnit, setEditUnit] = useState(null);
+  const [delUnit, setDelUnit] = useState(null);
   const [msg, setMsg] = useState("");
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(""), 2500); };
 
@@ -113,10 +117,31 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
             <input style={{ ...base.input, width: 165 }} type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start date" />
           </div>
           <div style={{ fontSize: 12, color: C.textSub, flex: 1, minWidth: 200 }}>
-            Each row is a shift when <b style={{ color: ud?.text }}>{ud?.label}</b> is on duty (every third day). Pick a person for each seat. Leave a seat blank if the rotation does not say. Every station has its own table for each of the three units. A new station appears in the Station list once it has at least one apparatus with seats (add it on the Apparatus tab).
+            Each row is a shift when <b style={{ color: ud?.text }}>{ud?.label}</b> is on duty (every third day). Pick a person for each seat. Leave a seat blank if the rotation does not say. Every station has its own table for each of the three units. A new station appears in the Station list once it has at least one apparatus.
           </div>
         </div>
       </div>
+
+
+      {station && setStations && (
+        <div style={{ ...base.card, marginBottom: 14 }} data-seat-editor="1">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            <div style={{ flex: 1, fontSize: 14, fontWeight: 900, color: C.navy }}>Seats at {station.label}</div>
+            <Btn onClick={() => setEditUnit({ stId: station.id, unit: { id: uid(), label: "", minSlots: 1, slots: [] } })} disabled={readOnly} variant="secondary" size="sm">+ Add a rig</Btn>
+          </div>
+          <div style={{ fontSize: 12, color: C.textSub, marginBottom: 8, lineHeight: 1.5 }}>Each rig can have any number of seats. Edit a rig to add or remove seats, rename them, set the cert a seat needs, or change the order. The table below follows this order.</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {station.units.map((u) => (
+              <div key={u.id} data-rig-row={u.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "7px 10px" }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: C.text, minWidth: 110 }}>{u.label}</span>
+                <span style={{ flex: 1, fontSize: 12, color: C.textSub }}>{u.slots.length} seat{u.slots.length === 1 ? "" : "s"}: {u.slots.map((sl) => sl.label || "(no name)").join(", ") || "none yet"}</span>
+                <Btn onClick={() => setEditUnit({ stId: station.id, unit: { ...u, slots: u.slots.map((sl) => ({ ...sl })) } })} disabled={readOnly} variant="secondary" size="sm">✎ Edit seats</Btn>
+                <Btn onClick={() => setDelUnit({ stId: station.id, unitId: u.id, label: u.label })} disabled={readOnly} variant="danger" size="sm">✕</Btn>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div style={base.card}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
@@ -173,6 +198,10 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
         </div>
       </div>
 
+      {editUnit && <UnitModal stId={editUnit.stId} unit={editUnit.unit} onClose={() => setEditUnit(null)}
+        onSave={(stId, unit) => { setStations(stations.map((s) => s.id !== stId ? s : { ...s, units: s.units.find((x) => x.id === unit.id) ? s.units.map((x) => x.id === unit.id ? unit : x) : [...s.units, unit] })); setEditUnit(null); }} />}
+      {delUnit && <Confirm msg={`Remove "${delUnit.label}" and its seats from the apparatus list? People already entered for its seats stay in the file but are no longer shown. This does not touch the roster.`} yesLabel="Remove"
+        onYes={() => { setStations(stations.map((s) => s.id !== delUnit.stId ? s : { ...s, units: s.units.filter((x) => x.id !== delUnit.unitId) })); setDelUnit(null); }} onNo={() => setDelUnit(null)} />}
       {clearConf && <Confirm msg={`Clear every entry for ${station.label} on ${ud.label}'s shifts, including dates not shown on screen? Other stations and units are not touched.`} yesLabel="Clear"
         onYes={() => { setRotations(clearStation(rotations, station.id, anchor, unit)); setClearConf(false); }} onNo={() => setClearConf(false)} />}
     </div>

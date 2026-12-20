@@ -113,6 +113,7 @@ function UnitModal({ stId, unit, onSave, onClose }) {
   const [slots,setSlots]=useState(unit.slots.map(s=>({...s})));
   function addSlot() { setSlots(p=>[...p,{id:uid(),label:"",requiredCert:null}]); }
   function remSlot(id) { setSlots(p=>p.filter(s=>s.id!==id)); }
+  function moveSlot(id,dir) { setSlots(p=>{ const i=p.findIndex(s=>s.id===id), j=i+dir; if(i<0||j<0||j>=p.length) return p; const n=[...p]; [n[i],n[j]]=[n[j],n[i]]; return n; }); }
   function updSlot(id,f,v) { setSlots(p=>p.map(s=>s.id===id?{...s,[f]:v||null}:s)); }
   function submit() { if(!label.trim())return; onSave(stId,{...unit,label:label.trim(),minSlots:Number(minS),slots}); }
   return (
@@ -135,8 +136,12 @@ function UnitModal({ stId, unit, onSave, onClose }) {
           </div>
           {slots.length===0&&<div style={{fontSize:12,color:C.textMuted,padding:"4px 0"}}>No positions yet.</div>}
           <div style={{display:"flex",flexDirection:"column",gap:7}}>
-            {slots.map((sl)=>(
-              <div key={sl.id} style={{display:"flex",gap:7,alignItems:"center"}}>
+            {slots.map((sl,si)=>(
+              <div key={sl.id} data-seat-row="1" style={{display:"flex",gap:7,alignItems:"center"}}>
+                <div style={{display:"flex",flexDirection:"column",gap:2}}>
+                  <button type="button" aria-label="Move seat up" data-seat-up="1" disabled={si===0} onClick={()=>moveSlot(sl.id,-1)} style={{minWidth:30,minHeight:20,padding:0,fontSize:11,cursor:si===0?"default":"pointer"}}>▲</button>
+                  <button type="button" aria-label="Move seat down" data-seat-down="1" disabled={si===slots.length-1} onClick={()=>moveSlot(sl.id,1)} style={{minWidth:30,minHeight:20,padding:0,fontSize:11,cursor:si===slots.length-1?"default":"pointer"}}>▼</button>
+                </div>
                 <input style={{...base.input,flex:1}} value={sl.label} onChange={e=>updSlot(sl.id,"label",e.target.value)} placeholder="Position label"/>
                 <select style={{...base.input,width:130}} value={sl.requiredCert||""} onChange={e=>updSlot(sl.id,"requiredCert",e.target.value)}>
                   <option value="">Any</option>
@@ -158,4 +163,4 @@ function UnitModal({ stId, unit, onSave, onClose }) {
 
 // ════════════════════════════════════════════════════════════════════════════
 
-export { StationsTab };
+export { StationsTab, UnitModal };

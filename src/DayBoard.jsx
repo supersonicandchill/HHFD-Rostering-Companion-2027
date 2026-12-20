@@ -4,7 +4,7 @@ import { CERT_DEFS, UNIT_DEFS, RANKS, RULES, ABSENCE_DEFS, unitDef, absenceDef, 
 import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, Confirm, FilterPill, NotesPanel, RecurringDutiesPanel } from "./ui.jsx";
 
 import { rotationAssignFor, applyRotation, wouldReplace } from "./lib/rotation.js";
-import { dutyCount, bullpenList, addToDuty, sendToBullpen, removeFromDuty, toggleFloat, moveFloat, cycleHalf, halfLabel, fillFromFloats, fmtCount } from "./lib/bullpen.js";
+import { dutyCount, bullpenList, addToDuty, sendToBullpen, removeFromDuty, toggleFloat, moveFloat, cycleHalf, halfLabel, fillFromFloats, fmtCount, seatedIds, normalizeSplit, splitSeat, unsplitSeat, setSecondRider, clearSecondRider, setSplitNote } from "./lib/bullpen.js";
 import { getLogoSync } from "./lib/logo.js";
 // Did the drag really leave this zone? The touch-drag library does not set relatedTarget, so fall back to the pointer position.
 // (Clearing the hover on every move between child elements made the drop flicker and fail on touch screens.)
@@ -16,16 +16,18 @@ function leftZone(ev) {
   return false;
 }
 
-function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact, duties, thresholds, weeklyDuties, rotationDoc, rotationDate }) {
+function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnitKey, compact, duties, thresholds, weeklyDuties, rotationDoc, rotationDate }) {
   const dragEmpId = useRef(null);
   const [dragOver, setDragOver] = useState(null);
 
+  const onChange = (d)=>onChangeRaw(normalizeSplit(d));
   const { onDuty: onDutyIds, assignments, notes } = dayState;
+  const splitMap = dayState.split || {};
   const tMin = thresholds?.min ?? 16;
   const tMax = thresholds?.max ?? 20;
 
   const slotMeta      = useMemo(()=>buildSlotMeta(stations),[stations]);
-  const assignedSet   = useMemo(()=>new Set(Object.entries(assignments).filter(([,v])=>v).map(([,v])=>v)),[assignments]);
+  const assignedSet   = useMemo(()=>seatedIds(normalizeSplit(dayState)),[dayState]);
   const onDutyList    = useMemo(()=>roster.filter(e=>onDutyIds.includes(e.id)),[roster,onDutyIds]);
   // The Float Bullpen: on duty, not seated. It counts toward staffing, same as seated people.
   const availableList = useMemo(()=>bullpenList(dayState, roster),[dayState,roster]);
@@ -85,6 +87,11 @@ function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact,
     dragEmpId.current = null;
   }
   const [picker, setPicker] = useState(null);
+  function setSecondRider0(empId) {
+    const emp = roster.find(r=>r.id===empId);
+    if(!emp || emp.absence || !picker) return;
+    onChange(setSecondRider(dayState, picker.slotId, empId));
+  }
 
   // ── Fill from rotation: seats the people typed in on the Rotations tab for THIS date. Only when tapped.
   const rot = useMemo(()=> rotationDoc && rotationDate ? rotationAssignFor(rotationDoc, rotationDate, stations) : { assign:{}, duplicates:[] }, [rotationDoc, rotationDate, stations]);
@@ -168,7 +175,9 @@ function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact,
         let rows = "";
         u.slots.forEach(sl => {
           const emp = roster.find(e => e.id === assignments[sl.id]);
-          const displayName = emp ? escapeHtml(emp.name) : "";
+          const spx = emp ? (dayState.split||{})[sl.id] : null;
+          const emp2x = spx?.id2 ? roster.find(e => e.id === spx.id2) : null;
+          const displayName = emp ? escapeHtml(emp.name) + (spx ? " / " + (emp2x ? escapeHtml(emp2x.name) : "(2nd rider open)") : "") + (spx && spx.note ? `<div style="font-size:8px;color:#555">${escapeHtml(spx.note)}</div>` : "") : "";
           rows += `<tr class="${emp?'filled':'open-row'}">
             <td class="pos-label">${escapeHtml(sl.label)}</td>
             <td class="pos-name">${displayName || '<span class="dash">—</span>'}</td>
@@ -675,15 +684,12 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
         {/* Action buttons */}
         {!compact && (
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-            <Btn onClick={requestRotation} variant="secondary" disabled={!rotCount} style={{ flexBasis:"100%", justifyContent:"center" }}
-              title={rotTitle}>📋 Fill from rotation</Btn>
             <Btn onClick={doPrint} variant="secondary" style={{ flex:1, justifyContent:"center" }}>🖨 Print</Btn>
             <Btn onClick={()=>setResetConf(true)} variant="danger" style={{ flex:1, justifyContent:"center" }}>↺ Reset</Btn>
           </div>
         )}
         {compact && (
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-            <Btn onClick={requestRotation} variant="secondary" size="sm" disabled={!rotCount} title={rotTitle}>📋 Fill from rotation</Btn>
             <Btn onClick={doPrint} variant="secondary" size="sm">🖨 Print</Btn>
             <Btn onClick={()=>setResetConf(true)} variant="danger" size="sm">↺ Reset Day</Btn>
           </div>
@@ -692,6 +698,19 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
 
       {/* ── RIGHT: Apparatus + Notes ── */}
       <div className="board-right" style={{ display:"flex", flexDirection:"column", gap:16 }}>
+
+        {/* Top right: the main action for the day */}
+        <div style={{ display:"flex", justifyContent:"flex-end", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+          <span style={{ fontSize:12, color:C.textSub, fontWeight:600 }}>
+            {rotCount ? `${rotCount} seat${rotCount===1?"":"s"} entered for this date` : "Nothing entered on the Rotations tab for this date"}
+          </span>
+          <button type="button" data-fill-rotation="1" onClick={requestRotation} disabled={!rotCount} title={rotTitle}
+            style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"12px 22px", minHeight:48, borderRadius:10,
+              border:`2px solid ${rotCount?C.navy:C.border}`, background:rotCount?C.navy:C.bg2, color:rotCount?"#FFFFFF":C.textMuted,
+              fontWeight:900, fontSize:15, letterSpacing:.3, cursor:rotCount?"pointer":"not-allowed" }}>
+            📋 Fill from rotation
+          </button>
+        </div>
 
         {onDutyIds.length===0 && shiftUnitKey && (
           <div style={{ background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:12, padding:"12px 14px",
@@ -702,7 +721,6 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
                 Add people from the roster, or fill from the rotation you entered. You adjust from there.
               </div>
             </div>
-            {rotCount>0 && <Btn onClick={requestRotation} variant="secondary" title={rotTitle}>📋 Fill from rotation</Btn>}
           </div>
         )}
         {/* Recurring duties display */}
@@ -760,8 +778,11 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
                           const ud      = emp ? unitDef(emp.unit) : null;
                           const cd      = slot.requiredCert ? certDef(slot.requiredCert) : null;
                           const hovering = dragOver===slot.id;
+                          const sp = emp ? splitMap[slot.id] : null;
+                          const emp2 = sp?.id2 ? roster.find(e=>e.id===sp.id2) : null;
                           return (
-                            <div key={slot.id} onClick={()=>setPicker({slotId:slot.id,slot,unitLabel:unit.label,empId:emp?.id||null})}
+                            <div key={slot.id} style={{ display:"flex", flexDirection:"column", gap:4 }}>
+                            <div data-seat={slot.id} onClick={()=>setPicker({slotId:slot.id,slot,unitLabel:unit.label,empId:emp?.id||null})}
                               onDragEnter={ev=>ev.preventDefault()}
                               onDragOver={ev=>onSlotDragOver(ev,slot.id,slot)}
                               onDragLeave={ev=>{if(leftZone(ev))setDragOver(null);}}
@@ -786,7 +807,7 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
                                     {ud && <UnitBadge unitKey={emp.unit} small/>}
                                     {(()=>{ const warn = emp.absence ? `Absent: ${absenceDef(emp.absence)?.label||emp.absence}` : (slot.requiredCert && !meetsReq(emp, slot.requiredCert) ? `Lacks ${cd?.label||slot.requiredCert}` : null);
                                       return warn ? <span title={warn} data-seat-warning="1" style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.amber, background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:5, padding:"1px 5px" }}>⚠ {warn}</span> : null; })()}
-                                    {halfMap[emp.id] && <span data-half-tag="1" style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.amber, background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:5, padding:"1px 5px" }}>{halfLabel(halfMap[emp.id])}</span>}
+                                    {halfMap[emp.id] && !sp && <span data-half-tag="1" style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.amber, background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:5, padding:"1px 5px" }}>{halfLabel(halfMap[emp.id])}</span>}
                                   </div>
                                 ) : (
                                   <span style={{ position:"relative", fontSize:11, color: hovering ? C.navy : C.textMuted,
@@ -801,14 +822,32 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
                                 )}
                               </div>
                               {emp && (
-                                <button type="button" data-half-btn={emp.id} title="Half shift: tap to cycle full, first half, second half"
-                                  onClick={(ev)=>{ev.stopPropagation();onChange(cycleHalf(dayState, emp.id));}}
-                                  style={{ marginRight:4, minWidth:32, minHeight:32, borderRadius:7, border:`1px solid ${halfMap[emp.id]?C.amberBorder:C.border}`, background:halfMap[emp.id]?C.amberDim:C.bg1, color:halfMap[emp.id]?C.amber:C.textMuted, fontWeight:800, fontSize:12, cursor:"pointer" }}>½</button>
+                                <button type="button" data-split-btn={slot.id} title={sp?"Back to one rider":"Split this seat between two riders (together they cover the 24 hours)"}
+                                  onClick={(ev)=>{ev.stopPropagation();onChange(sp?unsplitSeat(dayState,slot.id):splitSeat(dayState,slot.id));}}
+                                  style={{ marginRight:4, minWidth:32, minHeight:32, borderRadius:7, border:`1px solid ${sp?C.amberBorder:C.border}`, background:sp?C.amberDim:C.bg1, color:sp?C.amber:C.textMuted, fontWeight:800, fontSize:12, cursor:"pointer" }}>½</button>
                               )}
                               {emp && (
                                 <Btn onClick={(ev)=>{ev.stopPropagation();sendToBullpenNow(emp.id);}} variant="danger" size="sm" title="Take out of this seat. They stay on duty in the Float Bullpen."
                                   style={{ padding:"5px 9px" }}>✕</Btn>
                               )}
+                            </div>
+                            {sp && (
+                              <div data-split-block={slot.id} style={{ marginLeft:14, display:"flex", flexDirection:"column", gap:5, borderLeft:`3px solid ${C.amber}`, paddingLeft:8 }}>
+                                <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+                                  <div data-second-rider={slot.id} role="button" tabIndex={0}
+                                    onClick={()=>setPicker({slotId:slot.id,slot,unitLabel:unit.label,empId:sp.id2||null,second:true})}
+                                    onDragEnter={ev=>ev.preventDefault()} onDragOver={ev=>ev.preventDefault()}
+                                    onDrop={ev=>{ev.preventDefault();const id=dragEmpId.current;dragEmpId.current=null;const e2=roster.find(r=>r.id===id);if(e2&&!e2.absence)onChange(setSecondRider(dayState,slot.id,id));}}
+                                    style={{ flex:1, border:`2px ${emp2?"solid":"dashed"} ${emp2?C.borderHi:C.amberBorder}`, background:emp2?C.bg2:C.amberDim, borderRadius:8, padding:"7px 10px", minHeight:36, fontSize:12, fontWeight:emp2?600:700, color:emp2?C.text:C.amber, cursor:"pointer", display:"flex", alignItems:"center" }}>
+                                    {emp2 ? emp2.name : "＋ Add 2nd rider (needed to cover the 24 hours)"}
+                                  </div>
+                                  {emp2 && <Btn onClick={()=>onChange(clearSecondRider(dayState,slot.id))} variant="danger" size="sm" title="Take the 2nd rider out of this seat. They stay on duty in the Float Bullpen." style={{ padding:"5px 9px" }}>✕</Btn>}
+                                </div>
+                                <textarea data-split-note={slot.id} rows={2} style={{ ...base.input, fontSize:12, resize:"none", lineHeight:1.35, fontFamily:"inherit" }} maxLength={200}
+                                  placeholder="Who rides when?"
+                                  value={sp.note||""} onChange={ev=>onChange(setSplitNote(dayState,slot.id,ev.target.value))}/>
+                              </div>
+                            )}
                             </div>
                           );
                         })}
@@ -825,6 +864,14 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
         <NotesPanel notes={notes} onChange={updateNotes}/>
 
       </div>
+
+      {picker && (
+        <SlotPicker picker={picker} roster={roster} onDutyIds={onDutyIds} assignedSet={assignedSet}
+          onClose={()=>setPicker(null)}
+          onPick={(empId)=>{ if(picker.second) setSecondRider0(empId); else assignToSlot(empId, picker.slotId, picker.slot); setPicker(null); }}
+          onClear={picker.second ? (picker.empId ? ()=>{ onChange(clearSecondRider(dayState, picker.slotId)); setPicker(null); } : null)
+            : (picker.empId ? ()=>{ onChange({ ...dayState, assignments:{...assignments,[picker.slotId]:null} }); setPicker(null); } : null)}/>
+      )}
 
       {/* Removal confirmation */}
       {rotConf && (
@@ -871,7 +918,7 @@ function SlotPicker({ picker, roster, onDutyIds, assignedSet, onPick, onClear, o
   list.sort((a,b)=>(assignedSet.has(a.id)-assignedSet.has(b.id)) || a.name.localeCompare(b.name));
   const cd = picker.slot.requiredCert ? certDef(picker.slot.requiredCert) : null;
   return (
-    <Modal title={`${picker.unitLabel}: ${picker.slot.label}`} onClose={onClose} width={420}>
+    <Modal title={`${picker.unitLabel}: ${picker.slot.label}${picker.second?" (2nd rider)":""}`} onClose={onClose} width={420}>
       <div style={{ fontSize:12, color:C.textSub, marginBottom:10 }}>
         {cd ? `Showing people who qualify as ${cd.label}.` : "Anyone can fill this seat."} Unassigned people are listed first.
       </div>

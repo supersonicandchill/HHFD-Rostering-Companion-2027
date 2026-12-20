@@ -32,4 +32,21 @@ let s = B.sendToBullpen(d, "a"); ck(!s.assignments.o && s.onDuty.includes("a") &
 s = B.removeFromDuty(d, "b"); ck(!s.onDuty.includes("b") && !s.assignments.p && !(s.floats || []).includes("b") && !s.half.b && B.dutyCount(s, roster) === 1, "remove from duty clears seat, float, half; count drops");
 ck(d.onDuty.length === 2 && d.assignments.p === "b", "inputs never mutated");
 s = B.addToDuty(s, "d"); ck(B.dutyCount(s, roster) === 2 && B.addToDuty(s, "d") === s, "add to duty raises the count; adding twice is a no-op");
+// ---- split seats: two riders share one seat, seat counts 1
+{
+  let q = { onDuty: ["a", "b", "c"], assignments: { o: "a", p: "b" }, notes: "" };
+  q = B.splitSeat(q, "o");
+  ck(B.dutyCount(q, roster) === 2.5, "split with no 2nd rider: primary counts 0.5 (a .5 + b 1 + c 1 = 2.5)");
+  q = B.setSecondRider(q, "o", "c");
+  ck(q.split.o.id2 === "c" && B.dutyCount(q, roster) === 2, "2nd rider added: the seat counts 1 in total (a .5 + c .5 + b 1 = 2)");
+  ck(B.bullpenList(q, roster).length === 0 && B.seatedIds(q).has("c"), "both riders are seated, bullpen empty");
+  q = B.setSplitNote(q, "o", "a first half"); ck(q.split.o.note === "a first half", "note saved");
+  const q2 = B.sendToBullpen(q, "a"); ck(!q2.split.o && q2.assignments.o == null && B.bullpenList(q2, roster).map((e) => e.id).sort().join() === "a,c", "primary leaves: split ends, 2nd rider goes to the bullpen");
+  const q3 = B.removeFromDuty(q, "c"); ck(q3.split.o && q3.split.o.id2 == null && q3.split.o.note === "a first half", "2nd rider off duty: seat stays split with the slot open, note kept");
+  const q4 = B.setSecondRider(q, "o", "b"); ck(q4.split.o.id2 === "b" && q4.assignments.p == null && B.bullpenList(q4, roster).map((e) => e.id).join() === "c", "choosing a seated person as 2nd rider moves them out of their old seat");
+  ck(B.setSecondRider(q, "o", "a") === q, "the primary cannot be their own 2nd rider");
+  ck(B.normalizeSplit({ onDuty: ["a"], assignments: {}, split: { o: { id2: "a", note: "x" } } }).split.o === undefined, "a split with no seated primary is dropped");
+  const q5 = B.unsplitSeat(q, "o"); ck(!q5.split.o && B.dutyCount(q5, roster) === 3 && B.bullpenList(q5, roster).map((e) => e.id).join() === "c", "back to one rider: 2nd rider to bullpen, count 3");
+  ck(B.splitSeat({ onDuty: [], assignments: {} }, "o").split === undefined, "an empty seat cannot be split");
+}
 console.log(bad ? "FAILURES: " + bad : "ALL BULLPEN LOGIC CHECKS PASSED"); process.exit(bad ? 1 : 0);

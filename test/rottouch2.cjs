@@ -12,7 +12,7 @@ const fs = require("fs"); const sleep = (ms) => new Promise((r) => setTimeout(r,
   const rect = (fnSrc) => page.evaluate((src) => { const el = eval(src); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, fnSrc);
   const finger = async (a, z) => { await page.touchscreen.touchStart(a.x, a.y); await sleep(450); for (let i = 1; i <= 12; i++) { await page.touchscreen.touchMove(a.x + (z.x - a.x) * i / 12, a.y + (z.y - a.y) * i / 12); await sleep(30); } await sleep(400); await page.touchscreen.touchEnd(); await sleep(500); };
   const day = () => page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_today_u2")));
-  const seatSrc = `[...document.querySelectorAll("div")].filter((d)=>d.offsetParent&&d.style.minHeight==="36px"&&/^Officer\\/FFIC/.test(d.innerText.trim())&&d.closest("div[style*='gap']")&&/Engine 22/.test(d.parentElement.parentElement.parentElement.innerText))[0]`;
+  const seatSrc = `document.querySelector('[data-seat="sl_e22o"] > div')`;
   const bullSrc = `document.querySelector("[data-bullpen-row='${flint}']")`;
   // pass 1: bullpen -> seat. Scroll so BOTH are visible: seat first, then re-measure the bullpen row (they are close on a 1400px screen).
   let z = await rect(seatSrc); let a = await rect(bullSrc); z = await page.evaluate((src) => { const r = eval(src).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, seatSrc);

@@ -79,7 +79,7 @@ function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, set
   function copyToday(date) {
     const src = plannerDays.filter(d=>d.date<date&&d.onDuty.length>0).sort((a,b)=>b.date.localeCompare(a.date))[0];
     if(!src){ setCopyConf(null); setCopyNoSrc(true); return; }
-    updateDay(date,{onDuty:[...src.onDuty],assignments:{...src.assignments},notes:src.notes??"",floats:[...(src.floats||[])],half:{...(src.half||{})}});
+    updateDay(date,{onDuty:[...src.onDuty],assignments:{...src.assignments},notes:src.notes??"",floats:[...(src.floats||[])],half:{...(src.half||{})},split:JSON.parse(JSON.stringify(src.split||{}))});
     setCopyConf(null);
   }
 

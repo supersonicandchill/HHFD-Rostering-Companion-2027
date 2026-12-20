@@ -9,12 +9,12 @@ export const PARTS = [
 export const SECTIONS = [
   {
     id: "start", part: "daily", tabs: ["today"], title: "Start the day", shot: "today", cap: "1 Fill from rotation · 2 on-duty count (green = inside your target) · 3 Float Bullpen · 4 tap any seat",
-    quick: ["Open Today. The first time, tell it which unit is on duty.", "Add people from the roster (tap its + or drag), or tap 📋 Fill from rotation if you entered a rotation.", "Everyone on duty who has no seat waits in the Float Bullpen. Drag them onto seats."],
+    quick: ["Open Today. The first time, tell it which unit is on duty.", "Add people from the roster (tap its + or drag), or tap the big 📋 Fill from rotation button in the upper right if you entered a rotation.", "Everyone on duty who has no seat waits in the Float Bullpen. Drag them onto seats."],
     full: [
       "The Today tab shows the unit that is on duty today. The first time you open the app, a card asks which unit is on duty. After that, the app counts the 24/24/24 rotation by itself.",
       "Add people to the day from the Roster list: tap the + beside a name, or drag the name onto the board. Everyone on duty who is not in a seat waits in the Float Bullpen, and counts toward staffing. Seat them by dragging a name onto a seat, or tap a seat and pick.",
       "The green or red pill at the top shows how many are on duty against your targets. Green means inside the range.",
-      "If your rotation is entered on the Rotations tab, tap 📋 Fill from rotation to seat the people entered for today. It only runs when you tap it. You can change anything on the board afterwards without changing the rotation.",
+      "If your rotation is entered on the Rotations tab, tap the big 📋 Fill from rotation button in the upper right of the board to seat the people entered for today. It is gray when nothing is entered for the date. It only runs when you tap it. You can change anything on the board afterwards without changing the rotation.",
     ],
   },
   {
@@ -34,7 +34,8 @@ export const SECTIONS = [
       "Anyone on duty without a seat waits in the Float Bullpen. The on-duty count is the people in seats plus the people in the bullpen. Nothing else is counted.",
       "Drag a name out of a seat and onto the bullpen, or tap the ✕ on a seat, to take them out of the seat. They stay on duty. Drag a name onto a seat to seat them. Drag a roster name onto the bullpen to put them on duty.",
       "⚑ flags a float. Floats list first, marked F1, F2 and so on. ▲ and ▼ change who is first. Seat floats then seats Float 1 into the first empty seat they qualify for, then Float 2, and so on. It never moves anyone who is already seated.",
-      "½ marks someone for half a shift: tap once for the first half, again for the second half, again for a full shift. A half shift counts as 0.5. The ½ button is on bullpen rows and on seated people.",
+      "½ marks someone for half a shift: tap once for the first half, again for the second half, again for a full shift. A half shift counts as 0.5. On bullpen rows the ½ button is for someone who works only part of the shift.",
+      "Two riders in one seat: tap ½ on a seated person. The seat splits and shows a second slot. Tap it to pick the second rider, and type in the note box who rides when (it does not have to be an even half). Together the two riders count as one person, so the seat counts 1. If you leave the second slot empty, the first rider counts 0.5 until you fill it. Tap ½ again to go back to one rider, and the second rider moves to the Float Bullpen. The note and both names print on the staffing sheet.",
       "✕ on a bullpen row takes the person off today's duty list. It asks nothing, because it only changes this day's board. The person stays on the Roster. Deleting someone from the Roster tab is separate, and that one asks.",
     ],
   },
@@ -60,6 +61,7 @@ export const SECTIONS = [
     quick: ["Enter what your rotation already is: pick a unit and a station, then pick who sits where on each shift.", "On Today, tap 📋 Fill from rotation to seat that day's entries. Nothing fills by itself.", "Absent or uncertified people are still seated, with a ⚠ so you can fix it. Only the edit passcode can change rotations."],
     full: [
       "This tab is where you type in your rotation. It does not build or calculate one. Pick a unit (1, 2 or 3) and a station. Each row is a shift when that unit is on duty, every third day. Pick a person in each seat for each row, and leave a seat blank if the rotation does not say.",
+      "Seats at the top of this tab lists every rig at the selected station. + Add a rig adds one. ✎ Edit seats lets you add or remove seats (a rig can have 3, 6, 7 or more), rename them, set the cert a seat needs, and move seats up or down. The table below follows that order. ✕ removes a rig after asking first. It never touches the roster.",
       "A ⚠ in a cell means that person does not hold the cert the seat asks for, or is entered in two seats on the same date. It is only a heads-up. Show 10 more shifts adds rows further ahead, and Show shifts starting lets you jump to any date.",
       "Copy Table and Export CSV give you the table for other programs. Print makes a one-page sheet. Clear this table removes every entry for that station on that unit's shifts.",
       "On the Today tab or a Planner day, 📋 Fill from rotation seats the people entered for that date. It asks first if it would replace someone already seated. Absent people are seated but not counted on duty, and anyone without the cert is seated, and both get a ⚠ on the seat and in a short report. Seats the rotation does not mention are left alone.",
