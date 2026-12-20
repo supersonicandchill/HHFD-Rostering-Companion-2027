@@ -35,7 +35,7 @@ function printTable(title, sub, matrix) {
   w.document.close();
 }
 
-export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly }) {
+export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly, onAddStation }) {
   const realStations = useMemo(() => stations.filter((s) => s.units.some((u) => !u.backup && u.slots.length)), [stations]);
   const [unit, setUnit] = useState(activeUnit || "1");
   const [stationId, setStationId] = useState(null);
@@ -105,13 +105,15 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
             <select style={{ ...base.input, width: 200 }} value={station?.id || ""} onChange={(e) => setStationId(e.target.value)} aria-label="Station">
               {realStations.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
+            {onAddStation && <button type="button" data-add-station="1" onClick={onAddStation}
+              style={{ display: "block", marginTop: 5, background: "none", border: "none", padding: 0, color: C.teal, fontWeight: 800, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>+ Add a station</button>}
           </div>
           <div>
             <label style={base.lbl}>Show shifts starting</label>
             <input style={{ ...base.input, width: 165 }} type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start date" />
           </div>
           <div style={{ fontSize: 12, color: C.textSub, flex: 1, minWidth: 200 }}>
-            Each row is a shift when <b style={{ color: ud?.text }}>{ud?.label}</b> is on duty (every third day). Pick a person for each seat. Leave a seat blank if the rotation does not say.
+            Each row is a shift when <b style={{ color: ud?.text }}>{ud?.label}</b> is on duty (every third day). Pick a person for each seat. Leave a seat blank if the rotation does not say. Every station has its own table for each of the three units. A new station appears in the Station list once it has at least one apparatus with seats (add it on the Apparatus tab).
           </div>
         </div>
       </div>

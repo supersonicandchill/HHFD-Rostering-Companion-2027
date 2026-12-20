@@ -192,7 +192,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
       </div>
       <div style={{ display: tab === "rotations" ? "block" : "none" }}>
         <RotationsTab roster={roster} stations={stations} rotations={rotations} setRotations={setRotations} anchor={anchor}
-          activeUnit={unitKey} readOnly={sync.state !== "off" && sync.role === "view"} />
+          activeUnit={unitKey} readOnly={sync.state !== "off" && sync.role === "view"} onAddStation={() => setTab("stations")} />
       </div>
       <div style={{ display: tab === "roster" ? "block" : "none" }}>
         <RosterTab roster={roster} setRoster={setRoster} stations={stations} vacancies={vacancies} setVacancies={setVacancies} onImport={() => setImportOpen(true)} />
