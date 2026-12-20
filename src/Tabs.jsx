@@ -23,7 +23,7 @@ function CalibrateCard({ onSet }) {
   );
 }
 
-function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresholds, weeklyDuties, setAnchor }) {
+function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresholds, weeklyDuties, setAnchor, rotations }) {
   const today = todayStr();
   if(!anchor) return <div style={{padding:14}}><CalibrateCard onSet={setAnchor}/></div>;
   const shiftUnit = getShiftUnit(anchor, today);
@@ -42,7 +42,8 @@ function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresh
         {shiftUD&&<UnitBadge unitKey={shiftUnit}/>}
       </div>
       <DayBoard roster={roster} stations={stations} dayState={dayState} onChange={onChange}
-        shiftUnitKey={shiftUnit} duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}/>
+        shiftUnitKey={shiftUnit} duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}
+        rotationDoc={rotations} rotationDate={today}/>
     </div>
   );
 }
@@ -50,7 +51,7 @@ function TodayTab({ roster, stations, dayState, onChange, anchor, duties, thresh
 // ════════════════════════════════════════════════════════════════════════════
 // PLANNER TAB
 // ════════════════════════════════════════════════════════════════════════════
-function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, setAnchor, duties, thresholds, weeklyDuties }) {
+function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, setAnchor, duties, thresholds, weeklyDuties, rotations }) {
   const now = new Date();
   const [viewYear,  setViewYear]  = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
@@ -172,7 +173,8 @@ function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, set
           <div style={{flex:1,overflowY:"auto",padding:16}}>
             <DayBoard roster={roster} stations={stations} dayState={selectedDayState}
               onChange={state=>updateDay(selected,state)} shiftUnitKey={selectedUnit}
-              compact duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}/>
+              compact duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties}
+              rotationDoc={rotations} rotationDate={selected}/>
           </div>
         </div>
       )}

@@ -1,10 +1,10 @@
-# HHFD Daily Staffing
+# HHFD Rostering Companion 2027
 
 Static web app (works on iPad, iPhone, Android, desktop). Data is saved in each device's browser. Optionally, devices can share one live copy (see Shared data below).
 
 ## Use
 Open the site, then Under the Hood -> Data -> import `HHFD-roster-with-certs.json` (kept OUT of this repo).
-Rotations tab: a scheduler. Pick seats from the apparatus, drag crew in from the roster, and everyone shifts one seat per row. Copy, CSV and print. Reference only; "→ Board" loads one row onto the board.
+Rotations tab: an entry spot. For each unit and station, pick who sits where on each shift date. Copy, CSV and print. On Today (or a Planner day), "Fill from rotation" seats that date's entries, only when tapped. Absent or uncertified people are seated with a warning. A planning reference, not a system of record.
 Back up often: Under the Hood -> Data -> export. Clearing browser/site data erases the device's copy.
 
 ## Develop

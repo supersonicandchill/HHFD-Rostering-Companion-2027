@@ -4,8 +4,9 @@ import { CERT_DEFS, UNIT_DEFS, RANKS, RULES, ABSENCE_DEFS, unitDef, absenceDef, 
 import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, Confirm, FilterPill, NotesPanel, RecurringDutiesPanel } from "./ui.jsx";
 
 import { autoFillDay } from "./lib/autofill.js";
+import { rotationAssignFor, applyRotation, wouldReplace } from "./lib/rotation.js";
 import { getLogoSync } from "./lib/logo.js";
-function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact, duties, thresholds, weeklyDuties }) {
+function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact, duties, thresholds, weeklyDuties, rotationDoc, rotationDate }) {
   const dragEmpId = useRef(null);
   const [dragOver, setDragOver] = useState(null);
 
@@ -81,6 +82,19 @@ function DayBoard({ roster, stations, dayState, onChange, shiftUnitKey, compact,
     setAutoConf(false);
   }
   function requestAutoFill() { if(onDutyIds.length>0) setAutoConf(true); else runAutoFill(); }
+
+  // ── Fill from rotation: seats the people typed in on the Rotations tab for THIS date. Only when tapped.
+  const rot = useMemo(()=> rotationDoc && rotationDate ? rotationAssignFor(rotationDoc, rotationDate, stations) : { assign:{}, duplicates:[] }, [rotationDoc, rotationDate, stations]);
+  const rotCount = Object.keys(rot.assign).length;
+  const [rotConf, setRotConf] = useState(false);
+  const [rotReport, setRotReport] = useState(null);
+  function runRotation() {
+    const res = applyRotation(dayState, rot.assign, roster, stations);
+    onChange(res.next); setRotConf(false);
+    setRotReport({ ...res, dupNames: rot.duplicates.map(d=>roster.find(e=>e.id===d.empId)?.name||"someone") });
+  }
+  function requestRotation() { if(!rotCount) return; if(wouldReplace(dayState, rot.assign)>0) setRotConf(true); else runRotation(); }
+  const rotTitle = rotCount ? "Seat the people entered on the Rotations tab for this date" : "Nothing is entered on the Rotations tab for this date";
   function onDragEnd() { dragEmpId.current=null; setDragOver(null); }
 
   const [confirmPending, setConfirmPending] = useState(null);
@@ -658,6 +672,8 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
             <Btn onClick={requestAutoFill} variant="primary" disabled={!shiftUnitKey} style={{ flexBasis:"100%", justifyContent:"center" }}
               title="Put this unit's people on duty and seat them by home station">⚡ Auto-fill {shiftUD?.label||""}</Btn>
+            <Btn onClick={requestRotation} variant="secondary" disabled={!rotCount} style={{ flexBasis:"100%", justifyContent:"center" }}
+              title={rotTitle}>📋 Fill from rotation</Btn>
             <Btn onClick={doPrint} variant="secondary" style={{ flex:1, justifyContent:"center" }}>🖨 Print</Btn>
             <Btn onClick={()=>setResetConf(true)} variant="danger" style={{ flex:1, justifyContent:"center" }}>↺ Reset</Btn>
           </div>
@@ -665,6 +681,7 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
         {compact && (
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
             <Btn onClick={requestAutoFill} variant="primary" size="sm" disabled={!shiftUnitKey}>⚡ Auto-fill {shiftUD?.label||""}</Btn>
+            <Btn onClick={requestRotation} variant="secondary" size="sm" disabled={!rotCount} title={rotTitle}>📋 Fill from rotation</Btn>
             <Btn onClick={doPrint} variant="secondary" size="sm">🖨 Print</Btn>
             <Btn onClick={()=>setResetConf(true)} variant="danger" size="sm">↺ Reset Day</Btn>
           </div>
@@ -684,6 +701,7 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
               </div>
             </div>
             <Btn onClick={runAutoFill} variant="primary">⚡ Auto-fill {shiftUD?.label}</Btn>
+            {rotCount>0 && <Btn onClick={requestRotation} variant="secondary" title={rotTitle}>📋 Fill from rotation</Btn>}
           </div>
         )}
         {/* Recurring duties display */}
@@ -758,13 +776,15 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
                                 cursor: emp ? "default" : "copy" }}>
                                 {emp ? (
                                   <div draggable onDragStart={ev=>onDragStart(ev,emp.id)} onDragEnd={onDragEnd}
-                                    style={{ display:"flex", alignItems:"center", gap:6, minWidth:0, cursor:"grab" }}>
+                                    style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"2px 6px", minWidth:0, cursor:"grab" }}>
                                     {ud && <div style={{ width:3, height:22, borderRadius:2, background:ud.color, flexShrink:0 }}/>}
                                     <span style={{ fontSize:12, fontWeight:600, color:C.text,
                                       whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
                                       {emp.name}
                                     </span>
                                     {ud && <UnitBadge unitKey={emp.unit} small/>}
+                                    {(()=>{ const warn = emp.absence ? `Absent: ${absenceDef(emp.absence)?.label||emp.absence}` : (slot.requiredCert && !meetsReq(emp, slot.requiredCert) ? `Lacks ${cd?.label||slot.requiredCert}` : null);
+                                      return warn ? <span title={warn} data-seat-warning="1" style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.amber, background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:5, padding:"1px 5px" }}>⚠ {warn}</span> : null; })()}
                                   </div>
                                 ) : (
                                   <span style={{ fontSize:11, color: hovering ? C.navy : C.textMuted,
@@ -837,6 +857,30 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
       {autoConf && (
         <Confirm msg={`Replace the current on-duty list and seats with ${shiftUD?.label||"the shift unit"}'s roster, seated by home station? Notes are kept. Medic 24 (backup) is never filled.`}
           yesLabel="Auto-fill" yesVariant="primary" onYes={runAutoFill} onNo={()=>setAutoConf(false)}/>
+      )}
+      {rotConf && (
+        <Confirm msg={`${wouldReplace(dayState, rot.assign)} seat(s) already hold someone different. Replace them with the people entered on the Rotations tab for ${fmtDateShort(rotationDate)}? Seats the rotation does not mention, and your notes, are left alone.`}
+          yesLabel="Fill from rotation" yesVariant="primary" onYes={runRotation} onNo={()=>setRotConf(false)}/>
+      )}
+      {rotReport && (
+        <Modal title="Filled from rotation" onClose={()=>setRotReport(null)} width={440}>
+          <p style={{ margin:"0 0 8px", color:C.text, lineHeight:1.6, fontSize:14, fontWeight:700 }}>
+            {rotReport.filled} seat{rotReport.filled===1?"":"s"} filled for {fmtDateShort(rotationDate)}.{rotReport.replaced>0 ? ` ${rotReport.replaced} replaced.` : ""}
+          </p>
+          {rotReport.flags.length>0 && (
+            <div data-rotation-flags="1" style={{ background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:9, padding:"9px 12px", marginBottom:8 }}>
+              <div style={{ fontWeight:800, fontSize:13, color:C.amber, marginBottom:4 }}>Check these seats</div>
+              {rotReport.flags.map((f,i)=>(
+                <div key={i} style={{ fontSize:13, color:C.text, lineHeight:1.5 }}>
+                  ⚠ <b>{f.name}</b> · {f.seat} · {f.kind==="absent" ? `absent (${f.why}). Seated, but not counted on duty.` : f.kind==="lacks" ? `does not hold the ${f.why} cert` : "seat left empty"}
+                </div>
+              ))}
+            </div>
+          )}
+          {rotReport.dupNames.length>0 && <p style={{ margin:"0 0 8px", fontSize:12, color:C.textSub, lineHeight:1.5 }}>Listed in more than one seat on this date, so only the first seat was filled: {rotReport.dupNames.join(", ")}.</p>}
+          <p style={{ margin:"0 0 12px", fontSize:12, color:C.textSub, lineHeight:1.5 }}>The rotation is a plan. You can change anything on this board without changing the rotation.</p>
+          <div style={{ display:"flex", justifyContent:"flex-end" }}><Btn onClick={()=>setRotReport(null)} variant="primary">OK</Btn></div>
+        </Modal>
       )}
       {resetConf && (
         <Confirm msg="Clear all on-duty selections and assignments for this day?"

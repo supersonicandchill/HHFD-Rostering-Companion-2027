@@ -14,6 +14,7 @@ export const SECTIONS = [
       "The Today tab shows the unit that is on duty today. The first time you open the app, a card asks which unit is on duty. After that, the app counts the 24/24/24 rotation by itself.",
       "Tap ⚡ Auto-fill. It puts that unit's people on duty and seats them: Battalion Chief first, then each station's seats, with officers going to the highest rank. It asks before it overwrites anything.",
       "The green or red pill at the top shows how many are on duty against your targets. Green means inside the range.",
+      "If your rotation is entered on the Rotations tab, tap 📋 Fill from rotation to seat the people entered for today. It only runs when you tap it. You can change anything on the board afterwards without changing the rotation.",
     ],
   },
   {
@@ -52,13 +53,14 @@ export const SECTIONS = [
     ],
   },
   {
-    id: "rotations", part: "daily", tabs: ["rotations"], title: "Rotations", shot: "rotations", cap: "1 Setup · 2 Seats from the apparatus · 3 Crew dragged from the roster · 4 Schedule",
-    quick: ["Pick seats from an apparatus, drag people in from the roster. Crew count must equal seat count.", "Everyone moves one seat each row. Copy Table, Export CSV or Print.", "→ Board puts one row onto the board. Nothing else touches the board."],
+    id: "rotations", part: "daily", tabs: ["rotations"], title: "Rotations", shot: "rotations", cap: "1 Unit · 2 Station · 3 One row per shift · 4 Pick a person for each seat",
+    quick: ["Enter what your rotation already is: pick a unit and a station, then pick who sits where on each shift.", "On Today, tap 📋 Fill from rotation to seat that day's entries. Nothing fills by itself.", "Absent or uncertified people are still seated, with a ⚠ so you can fix it. Only the edit passcode can change rotations."],
     full: [
-      "The scheduler works like a Latin square: the seats run across the top, the days run down, and every row each person moves one seat. It needs the same number of people as seats.",
-      "Add seats from any apparatus (for example Engine 22 gives Officer/FFIC, Operator and Firefighter) or type your own. Drag the grip or use the arrows to reorder. Drag names from the roster into the crew box, or tap a name to add it.",
-      "Cycle length is how many rows to show. Days between rows: 1 = every calendar day, 3 = one row per full 24/24/24 cycle. A warning mark in a cell means that person does not hold the cert the seat asks for. It is only a heads-up.",
-      "Copy Table and Export CSV give you the schedule for other programs. Print makes a one-page sheet. → Board on a row loads that day's people into their seats on this unit's board after you confirm. Rotations are otherwise a reference and never change the board.",
+      "This tab is where you type in your rotation. It does not build or calculate one. Pick a unit (1, 2 or 3) and a station. Each row is a shift when that unit is on duty, every third day. Pick a person in each seat for each row, and leave a seat blank if the rotation does not say.",
+      "A ⚠ in a cell means that person does not hold the cert the seat asks for, or is entered in two seats on the same date. It is only a heads-up. Show 10 more shifts adds rows further ahead, and Show shifts starting lets you jump to any date.",
+      "Copy Table and Export CSV give you the table for other programs. Print makes a one-page sheet. Clear this table removes every entry for that station on that unit's shifts.",
+      "On the Today tab or a Planner day, 📋 Fill from rotation seats the people entered for that date. It asks first if it would replace someone already seated. Absent people are seated but not counted on duty, and anyone without the cert is seated, and both get a ⚠ on the seat and in a short report. Seats the rotation does not mention are left alone.",
+      "A rotation is a plan to see where people may be on future dates. It does not replace ESO Rosters. When shared data is on, only the edit passcode can change rotations.",
     ],
   },
   {

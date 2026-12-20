@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   UNIT_DEFS, unitDef, load, save, onSaveError, setRules, setAbsences, DEFAULT_RULES, DEFAULT_ABSENCES, DEFAULT_STATIONS,
-  DEFAULT_THRESHOLDS, DEFAULT_DUTIES, DEFAULT_WEEKLY_DUTIES, emptyDay, todayStr, buildSlotMeta,
+  DEFAULT_THRESHOLDS, DEFAULT_DUTIES, DEFAULT_WEEKLY_DUTIES, emptyDay,
 } from "./lib/core.js";
 import { preloadLogo, getLogoSync } from "./lib/logo.js";
 import { C, Btn, base, GlobalStyles, Modal } from "./ui.jsx";
@@ -10,7 +10,8 @@ import { RosterTab } from "./RosterTab.jsx";
 import { StationsTab } from "./Apparatus.jsx";
 import { SettingsTab } from "./Settings.jsx";
 import { HelpButton } from "./Help.jsx";
-import { RotationsTab, DEFAULT_ROTATIONS, isRotation } from "./Rotations.jsx";
+import { RotationsTab } from "./Rotations.jsx";
+import { normalizeRotations } from "./lib/rotation.js";
 import UnderTheHood from "./Hood.jsx";
 import ImportWizard from "./ImportWizard.jsx";
 import { SyncPill, ConnectFlow, useSyncStatus } from "./Sync.jsx";
@@ -76,11 +77,11 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
   const [duties, setDutiesS] = useState(() => load(G("duties"), DEFAULT_DUTIES));
   const [weeklyDuties, setWeeklyS] = useState(() => load(G("weekly"), DEFAULT_WEEKLY_DUTIES));
   const [rotations, setRotationsS] = useState(() => {
-    // Old-style rotations (single position, shiftDays) cannot be converted. Keep a copy instead of deleting them.
-    const raw = load(G("rotations"), DEFAULT_ROTATIONS);
-    const old = raw.filter((r) => !isRotation(r));
-    if (old.length && !load(G("rotations_legacy"), null)) save(G("rotations_legacy"), old);
-    return raw.filter(isRotation);
+    // Rotations are now name-by-date entries (lib/rotation.js). Older builder-style rotations (an array)
+    // cannot be converted, so a copy is kept under rotations_legacy. Nothing is deleted.
+    const { doc, legacy } = normalizeRotations(load(G("rotations"), null));
+    if (legacy && !load(G("rotations_legacy"), null)) save(G("rotations_legacy"), legacy);
+    return doc;
   });
   const [anchor, setAnchorS] = useState(() => load(G("anchor"), null));
   const [rules, setRulesS] = useState(() => ({ ...DEFAULT_RULES, ...load(G("rules"), {}), }));
@@ -102,7 +103,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
   const reloadAll = () => {
     setRosterS(load(G("roster"), [])); setVacS(load(G("vacancies"), [])); setStationsS(load(G("stations"), DEFAULT_STATIONS));
     setThrS(load(G("thresholds"), DEFAULT_THRESHOLDS)); setDutiesS(load(G("duties"), DEFAULT_DUTIES)); setWeeklyS(load(G("weekly"), DEFAULT_WEEKLY_DUTIES));
-    setRotationsS(load(G("rotations"), DEFAULT_ROTATIONS).filter(isRotation)); setAnchorS(load(G("anchor"), null));
+    setRotationsS(normalizeRotations(load(G("rotations"), null)).doc); setAnchorS(load(G("anchor"), null));
     setRulesS({ ...DEFAULT_RULES, ...load(G("rules"), {}) }); setAbsS(load(G("absences"), DEFAULT_ABSENCES));
     setTodayS(load(U("today"), emptyDay())); setPlannerS(load(U("planner"), []));
   };
@@ -127,21 +128,6 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
   const setAbsencesAll = mk(setAbsS, G("absences"));
   const setToday = mk(setTodayS, U("today"));
   const setPlanner = mk(setPlannerS, U("planner"));
-
-  // Manual "→ Board" from the Rotations tab: assign people to seats for one date on THIS unit's board.
-  const loadDay = (date, assign) => {
-    const meta = buildSlotMeta(stations);
-    const ids = Object.values(assign).filter(Boolean);
-    const merge = (ds) => {
-      const assignments = { ...(ds.assignments || {}) };
-      Object.keys(assignments).forEach((sid) => { if (ids.includes(assignments[sid]) && !meta[sid]?.backup && !(sid in assign)) assignments[sid] = null; });
-      return { ...ds, onDuty: [...new Set([...(ds.onDuty || []), ...ids])], assignments: { ...assignments, ...assign } };
-    };
-    if (date === todayStr()) { setToday(merge(todayState)); return; }
-    const ex = plannerDays.find((d) => d.date === date);
-    const next = { ...merge(ex || emptyDay()), date };
-    setPlanner(ex ? plannerDays.map((d) => (d.date === date ? next : d)) : [...plannerDays, next]);
-  };
 
   const TABS = [
     { id: "today", label: "🗓 Today" },
@@ -198,14 +184,15 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
       <HelpButton tab={tab} />
       <div style={{ display: tab === "today" ? "block" : "none" }}>
         <TodayTab roster={roster} stations={stations} dayState={todayState} onChange={setToday} anchor={anchor} setAnchor={setAnchor}
-          duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties} />
+          duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties} rotations={rotations} />
       </div>
       <div style={{ display: tab === "planner" ? "block" : "none" }}>
         <PlannerTab roster={roster} stations={stations} plannerDays={plannerDays} setPlannerDays={setPlanner}
-          anchor={anchor} setAnchor={setAnchor} duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties} />
+          anchor={anchor} setAnchor={setAnchor} duties={duties} thresholds={thresholds} weeklyDuties={weeklyDuties} rotations={rotations} />
       </div>
       <div style={{ display: tab === "rotations" ? "block" : "none" }}>
-        <RotationsTab roster={roster} stations={stations} rotations={rotations} setRotations={setRotations} anchor={anchor} onLoadDay={loadDay} />
+        <RotationsTab roster={roster} stations={stations} rotations={rotations} setRotations={setRotations} anchor={anchor}
+          activeUnit={unitKey} readOnly={sync.state !== "off" && sync.role === "view"} />
       </div>
       <div style={{ display: tab === "roster" ? "block" : "none" }}>
         <RosterTab roster={roster} setRoster={setRoster} stations={stations} vacancies={vacancies} setVacancies={setVacancies} onImport={() => setImportOpen(true)} />

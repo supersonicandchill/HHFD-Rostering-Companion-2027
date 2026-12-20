@@ -1,0 +1,63 @@
+// Pure-logic tests for src/lib/rotation.js. Run: node test/rotation-logic.mjs
+import * as R from "../src/lib/rotation.js";
+import { DEFAULT_STATIONS, getShiftUnit } from "../src/lib/core.js";
+let fails = 0; const ck = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+const st = DEFAULT_STATIONS, anchor = { date: "2026-12-20", unit: "2" };
+const E = (id, o = {}) => ({ id, name: id, rank: "FF", certs: { officer: false, operator: false, tillerman: false, paramedic: false, emt: false }, ...o });
+const roster = [E("a", { certs: { officer: true, operator: true, paramedic: true, emt: true, tillerman: false } }), E("b", { certs: { operator: true } }), E("c"), E("d", { absence: "sick", certs: { paramedic: true } })];
+
+// normalize / legacy
+ck(R.isRotationDoc(R.emptyRotations()), "empty doc is a valid v2 doc");
+ck(R.normalizeRotations([]).legacy === null && R.isRotationDoc(R.normalizeRotations([]).doc), "empty old array -> new empty doc, nothing to keep");
+const old = [{ id: "x", positions: [], crew: [] }];
+const n = R.normalizeRotations(old); ck(n.legacy === old && R.isRotationDoc(n.doc) && !Object.keys(n.doc.byStation).length, "old-style array -> legacy copy returned, new doc empty (never deleted)");
+ck(R.normalizeRotations(null).legacy === null, "null -> empty doc");
+const d0 = R.setEntry(R.emptyRotations(), "s22", "2026-12-20", "sl_e22o", "a");
+ck(R.normalizeRotations(d0).doc === d0, "v2 doc passes through unchanged");
+
+// set / get / immutability / cleanup
+const d1 = R.setEntry(d0, "s22", "2026-12-20", "sl_e22p", "b");
+ck(R.getEntry(d1, "s22", "2026-12-20", "sl_e22p") === "b" && R.getEntry(d0, "s22", "2026-12-20", "sl_e22p") === null, "setEntry returns a new doc; old doc untouched");
+const d2 = R.setEntry(R.setEntry(d1, "s22", "2026-12-20", "sl_e22o", ""), "s22", "2026-12-20", "sl_e22p", null);
+ck(JSON.stringify(d2.byStation) === "{}", "clearing the last seat removes the empty date and station");
+
+// shift dates every 3rd day, unit 2 first
+const ds = R.unitShiftDates(anchor, "2", "2026-12-21", 4);
+ck(ds.length === 4 && ds.every((d) => getShiftUnit(anchor, d) === "2"), "unit 2 dates all fall on unit 2: " + ds.join(","));
+ck(ds[0] === "2026-12-23" && ds[1] === "2026-12-26", "dates are 3 days apart, first on/after the start");
+ck(R.unitShiftDates(null, "2", "2026-12-21", 4).length === 0, "no shift calendar -> no dates");
+
+// assign across stations; duplicates; backup ignored; stale seat ignored
+let doc = R.emptyRotations(); const D = "2026-12-20";
+doc = R.setEntry(doc, "s22", D, "sl_e22o", "a"); doc = R.setEntry(doc, "s22", D, "sl_e22p", "b");
+doc = R.setEntry(doc, "s23", D, "sl_l23f", "a");       // same person again at another station
+doc = R.setEntry(doc, "s22", D, "sl_m24a", "c");       // Medic 24 is a backup unit: never filled
+doc = R.setEntry(doc, "s22", D, "sl_gone", "c");       // seat that no longer exists
+const r = R.rotationAssignFor(doc, D, st);
+ck(r.assign.sl_e22o === "a" && r.assign.sl_e22p === "b", "seats from the rotation are returned");
+ck(!("sl_l23f" in r.assign) && r.duplicates.length === 1, "a person listed twice keeps the earlier seat; the later one is reported");
+ck(!("sl_m24a" in r.assign) && !("sl_gone" in r.assign), "backup (Medic 24) and deleted seats are ignored");
+ck(R.duplicatesOnDate(doc, D, st).has("a"), "duplicatesOnDate finds the person listed twice");
+
+// applyRotation
+const day = { onDuty: ["c"], assignments: { sl_e22f: "c", sl_b22: "c" }, notes: "keep me" };
+const out = R.applyRotation(day, { sl_e22o: "a", sl_e22p: "b", sl_m22a: "d", sl_l23t: "c" }, roster, st);
+ck(out.next.assignments.sl_e22o === "a" && out.next.assignments.sl_e22p === "b" && out.filled === 4, "all four entered seats are filled");
+ck(out.next.assignments.sl_m22a === "d", "absent person is still seated (fill the seat)");
+ck(out.flags.some((f) => f.kind === "absent" && f.name === "d" && f.why === "Sick"), "absent person is flagged with the reason");
+ck(!out.next.onDuty.includes("d"), "absent person is NOT added to on duty (count stays honest)");
+ck(out.flags.some((f) => f.kind === "lacks" && f.name === "b" && f.why === "Officer") === false, "b in Operator seat has the cert: no flag");
+const out2 = R.applyRotation({ onDuty: [], assignments: {}, notes: "" }, { sl_e22o: "c" }, roster, st);
+ck(out2.flags.some((f) => f.kind === "lacks" && f.name === "c" && f.why === "Officer") && out2.next.assignments.sl_e22o === "c", "person without the cert is seated AND flagged");
+ck(out.next.assignments.sl_e22f === "c" ? false : true, "moved person leaves their old seat (c moved from Firefighter seat to Ladder tillerman)");
+ck(out.next.assignments.sl_b22 === "c" ? false : true, "...and from the Battalion seat too");
+ck(out.next.notes === "keep me", "notes untouched");
+ck(out.next.onDuty.includes("a") && out.next.onDuty.includes("b") && out.next.onDuty.includes("c"), "non-absent people are put on duty");
+ck(day.assignments.sl_e22f === "c" && day.onDuty.length === 1, "original dayState was not modified");
+const ghost = R.applyRotation({ onDuty: [], assignments: {}, notes: "" }, { sl_e22o: "zzz" }, roster, st);
+ck(ghost.flags[0].kind === "missing" && ghost.filled === 0, "person deleted from roster -> flagged, seat left empty");
+ck(R.wouldReplace({ assignments: { sl_e22o: "c" } }, { sl_e22o: "a", sl_e22p: "b" }) === 1, "wouldReplace counts only seats held by someone else");
+ck(R.wouldReplace({ assignments: { sl_e22o: "a" } }, { sl_e22o: "a" }) === 0, "same person in same seat is not a replacement");
+const cl = R.clearStation(R.setEntry(R.setEntry(R.emptyRotations(), "s22", "2026-12-20", "sl_e22o", "a"), "s22", "2026-12-21", "sl_e22o", "b"), "s22", anchor, "2");
+ck(!R.getEntry(cl, "s22", "2026-12-20", "sl_e22o") && R.getEntry(cl, "s22", "2026-12-21", "sl_e22o") === "b", "clearStation for one unit removes only that unit's dates");
+console.log(fails ? "FAILURES: " + fails : "ALL ROTATION LOGIC CHECKS PASSED"); process.exit(fails ? 1 : 0);

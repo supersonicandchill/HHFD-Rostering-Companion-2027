@@ -71,14 +71,22 @@ const VIEW = "view-pass-12345", EDIT = "edit-pass-67890";
   check(await click(C, "Load shared data onto this device"), "C loads shared data"); await sleep(2500);
   check((await ls(C, "hhfd_v3_roster"))?.length === 62 && /Shared · editing/.test(await txt(C)), "C has the roster and is editing");
 
-  // ── live edit: A creates a rotation → appears on B and C
-  await click(A, "Rotations"); await sleep(300); await click(A, "Create first rotation"); await sleep(300);
-  await A.evaluate(() => { const i = document.querySelector('input[placeholder*="Engine 22"]'); i.focus(); }); await A.keyboard.type("Shared Test Rotation"); await sleep(1800);
-  r = await rows(); const rotRow = r.find((x) => x.k === "rotations"); check(!!rotRow && rotRow.rev >= 1, "A's new rotation reached the server (rev " + rotRow?.rev + ", by " + rotRow?.updated_by + ")");
+  // ── live edit: A enters a person in one rotation cell -> appears on B and C (the rotation is now name-by-date entries)
+  const idOf = (n) => seed.data.hhfd_v3_roster.find((e) => e.name === n).id;
+  const setCell = (p, name) => p.select("select[data-cell]", idOf(name));
+  await click(A, "Rotations"); await sleep(300);
+  const cellKey = await A.evaluate(() => document.querySelector("select[data-cell]").dataset.cell); const [cDate, cSlot] = cellKey.split("|");
+  const serverCell = async () => (await srv.db.query("select v #>> $1::text[] c from public.hhfd_data where k='rotations'", [`{byStation,s22,${cDate},${cSlot}}`])).rows[0]?.c;
+  const cellOn = async (p) => (await ls(p, "hhfd_v3_rotations"))?.byStation?.s22?.[cDate]?.[cSlot];
+  await setCell(A, "Flintstone"); await sleep(1800);
+  r = await rows(); const rotRow = r.find((x) => x.k === "rotations"); check(!!rotRow && rotRow.rev >= 1, "A's new rotation entry reached the server (rev " + rotRow?.rev + ", by " + rotRow?.updated_by + ")");
+  check((await serverCell()) === idOf("Flintstone"), "the server holds Flintstone in that seat on that date");
   await sync(B); await sync(C);
-  const nameOn = async (p) => (await ls(p, "hhfd_v3_rotations"))?.[0]?.name;
-  check((await nameOn(B)) === "Shared Test Rotation" && (await nameOn(C)) === "Shared Test Rotation", "B and C received the rotation after a sync");
-  await click(B, "Rotations"); await sleep(300); check(/Shared Test Rotation/.test(await txt(B)), "B's Rotations tab shows it (screen refreshed from shared data)");
+  check((await cellOn(B)) === idOf("Flintstone") && (await cellOn(C)) === idOf("Flintstone"), "B and C received the rotation entry after a sync");
+  await click(B, "Rotations"); await sleep(300); await click(B, "^Unit 2$"); await sleep(300);
+  check((await B.evaluate((k) => document.querySelector(`select[data-cell="${k}"]`)?.value, cellKey)) === idOf("Flintstone"), "B's Rotations tab shows the entry (screen refreshed from shared data)");
+  check(await B.evaluate(() => [...document.querySelectorAll("select[data-cell]")].every((x) => x.disabled)), "view-only device B: every rotation cell is disabled");
+  check(/View only\. Only the edit passcode/.test(await txt(B)), "view-only device B is told only the edit passcode can change rotations");
 
   // ── view-only device cannot write
   const before = (await rows()).find((x) => x.k === "roster").rev;
@@ -88,27 +96,26 @@ const VIEW = "view-pass-12345", EDIT = "edit-pass-67890";
   check((await rows()).find((x) => x.k === "roster").rev === before, "roster on the server is unchanged");
 
   // ── conflict: C edits rotation from a stale base after A saved first
-  await A.evaluate(() => { const i = document.querySelector('input[placeholder*="Engine 22"]'); i.focus(); }); await A.keyboard.type(" v2"); await sleep(1800);
-  const serverName = async () => (await srv.db.query("select v->0->>'name' n from public.hhfd_data where k='rotations'")).rows[0].n;
-  check((await serverName()) === "Shared Test Rotation v2", "A's second edit is on the server");
+  await setCell(A, "Duck"); await sleep(1800);
+  check((await serverCell()) === idOf("Duck"), "A's second edit is on the server");
   await click(C, "Rotations"); await sleep(300);
-  await C.evaluate(() => { const i = document.querySelector('input[placeholder*="Engine 22"]'); i.focus(); }); await C.keyboard.type(" C-edit"); await sleep(2200);
-  check((await serverName()) === "Shared Test Rotation v2", "C's stale edit did NOT overwrite A's newer save");
+  await setCell(C, "Zoidberg"); await sleep(2200);
+  check((await serverCell()) === idOf("Duck"), "C's stale edit did NOT overwrite A's newer save");
   check(/Someone else saved first/.test(await txt(C)), "C is told someone else saved first");
-  check((await nameOn(C)) === "Shared Test Rotation v2", "C now holds the newer version");
+  check((await cellOn(C)) === idOf("Duck"), "C now holds the newer version");
 
   // ── offline: server down, A edits, comes back
-  srv.state.down = true; await A.evaluate(() => { const i = document.querySelector('input[placeholder*="Engine 22"]'); i.focus(); }); await A.keyboard.type(" offline"); await sleep(2500);
+  srv.state.down = true; await setCell(A, "Zoidberg"); await sleep(2500);
   check(/Offline/.test(await txt(A)) && /to send/.test(await txt(A)), "A shows Offline with changes waiting");
-  check((await nameOn(A)) === "Shared Test Rotation v2 offline", "the edit is still saved on A's device");
+  check((await cellOn(A)) === idOf("Zoidberg"), "the edit is still saved on A's device");
   srv.state.down = false; await A.evaluate(() => window.dispatchEvent(new Event("online"))); await sleep(2500);
-  check((await serverName()) === "Shared Test Rotation v2 offline", "after reconnect, A's edit reached the server");
+  check((await serverCell()) === idOf("Zoidberg"), "after reconnect, A's edit reached the server");
   check(/Shared · editing/.test(await txt(A)), "A back to Shared · editing");
 
   // ── persistence of unsent changes across reload while offline
-  srv.state.down = true; await A.evaluate(() => { const i = document.querySelector('input[placeholder*="Engine 22"]'); i.focus(); }); await A.keyboard.type("!"); await sleep(2000);
+  srv.state.down = true; await click(A, "Rotations"); await sleep(300); await setCell(A, "Hibbert"); await sleep(2000);
   await A.reload({ waitUntil: "networkidle0" }); srv.state.down = false; await A.evaluate(() => window.dispatchEvent(new Event("online"))); await sleep(2500);
-  check((await serverName()) === "Shared Test Rotation v2 offline!", "an unsent change survives a reload and is sent later");
+  check((await serverCell()) === idOf("Hibbert"), "an unsent change survives a reload and is sent later");
 
   // ── backup import is pushed too
   // ── Disconnect
