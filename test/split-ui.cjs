@@ -126,6 +126,7 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   await clickText("Rotations"); await sleep(300);
   const seatsOf = () => page.evaluate(() => [...document.querySelector("select[data-cell]").closest("table").querySelectorAll("thead th")].map((t) => t.innerText).slice(1));
   const before = await seatsOf();
+  await page.evaluate(() => document.querySelector("[data-seat-toggle]")?.click()); await sleep(150);
   ok(!!(await page.$("[data-seat-editor]")) && before.length === 8, "seat editor shows on Rotations; Station 22 has 8 seats today: " + before.length);
   await clickText("\\+ Add a rig"); await sleep(200);
   await page.type('input[placeholder="Engine 22"]', "Rescue 22");
