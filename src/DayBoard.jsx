@@ -164,7 +164,7 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
     const unitLabel  = shiftUD ? shiftUD.label : "";
     const logoSrc    = RULES.print?.logo === false ? null : getLogoSync();
     const logoHtml   = logoSrc ? `<img src="${logoSrc}" alt="" style="height:38px;width:38px;object-fit:contain"/>` : "";
-    const ud0 = shiftUD || { color:"#1D4ED8", bg:"#E8EEFB", text:"#1E3A8A" };
+    const ud0 = { color:"#222222", bg:"#ffffff", text:"#111111" };   // the printout is uncolored: black and white only
     const generated  = new Date().toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
 
     // Apparatus sections — each station is a row of unit cards
@@ -261,7 +261,7 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-he
 .doc-sub{ font-size:10px; letter-spacing:2px; text-transform:uppercase; color:#555; margin-top:2px; }
 .hdr-right{ text-align:right; }
 .hdr-date{ font-size:14px; font-weight:800; }
-.hdr-unit{ display:inline-block; margin-top:2px; font-size:10px; font-weight:800; color:#fff; background:${ud0.color}; padding:1px 8px; border-radius:9px; }
+.hdr-unit{ display:inline-block; margin-top:2px; font-size:10px; font-weight:800; color:#111; border:1.5px solid #222; padding:0 8px; border-radius:9px; }
 .hdr-count{ font-size:10px; color:#444; margin-top:2px; }
 .station-block{ margin-bottom:7px; break-inside:avoid; }
 .station-rule{ border-bottom:1.5px solid #999; margin-bottom:4px; }
