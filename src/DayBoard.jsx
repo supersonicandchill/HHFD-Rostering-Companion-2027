@@ -164,7 +164,8 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
     const unitLabel  = shiftUD ? shiftUD.label : "";
     const logoSrc    = RULES.print?.logo === false ? null : getLogoSync();
     const logoHtml   = logoSrc ? `<img src="${logoSrc}" alt="" style="height:38px;width:38px;object-fit:contain"/>` : "";
-    const ud0 = { color:"#222222", bg:"#ffffff", text:"#111111" };   // the printout is uncolored: black and white only
+    const ud0 = { color:"#222222", bg:"#ffffff", text:"#111111" };   // lines and text stay black
+    const tint = shiftUD?.border || "#cccccc";   // only the apparatus title bands take the unit color: a light tint, so a black-and-white print still reads
     const generated  = new Date().toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
 
     // Apparatus sections — each station is a row of unit cards
@@ -270,8 +271,8 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; height
 .unit-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .unit-card{ border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; break-inside:avoid; }
 .unit-card.open{ border-style:dashed; }
-.unit-hdr{ display:flex; justify-content:space-between; align-items:center; background:${ud0.bg}; border-bottom:1.5px solid ${ud0.color}; padding:3px 7px; }
-.unit-name{ font-size:11px; font-weight:800; color:${ud0.text}; }
+.unit-hdr{ display:flex; justify-content:space-between; align-items:center; background:${tint}; border-bottom:1.5px solid ${ud0.color}; padding:3px 7px; }
+.unit-name{ font-size:11px; font-weight:800; color:#000; }
 .unit-pill{ font-size:9px; font-weight:800; color:${ud0.text}; }
 .unit-card table{ width:100%; border-collapse:collapse; }
 .unit-card td{ padding:3px 7px; font-size:11px; vertical-align:middle; border-bottom:1px solid #ddd; }
