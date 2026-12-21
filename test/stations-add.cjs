@@ -5,7 +5,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if
 (async () => {
   const seed = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: "new", args: ["--no-sandbox"] });
-  const page = await b.newPage(); await page.setViewport({ width: 1280, height: 1000 });
+  const page = await b.newPage(); await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hhfd_ui_shift_table","1"); } catch {} });  await page.setViewport({ width: 1280, height: 1000 });
   const errs = []; page.on("pageerror", (e) => errs.push(String(e))); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" });
   const today = new Date(); const ds = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

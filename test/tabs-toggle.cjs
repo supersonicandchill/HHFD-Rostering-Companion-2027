@@ -21,7 +21,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if
   t = await tabs(); ok(t.join(",") === "Today,Planner", "choice survives a reload");
   ok(await click("More tabs"), "tapped More tabs"); await sleep(150); t = await tabs(); ok(t.length === 7, "all 7 tabs back");
   await click("Rotations"); await click("Hide extra tabs"); await sleep(150);
-  t = await tabs(); ok(t.join(",") === "Today,Planner,Rotations", "hiding while on Rotations keeps that one button so you can see where you are: " + t.join(", "));
+  t = await tabs(); ok(t.join(",") === "Today,Planner", "Rotations hides with the rest, even while you are on it: " + t.join(", "));
   await click("Today"); await sleep(150); t = await tabs(); ok(t.join(",") === "Today,Planner", "leave it and it hides");
   ok(!(await page.evaluate(() => localStorage.getItem("hhfd_v3_ui_all_tabs"))) && !(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("hhfd_v3_") && /all_tabs/.test(k)))), "the setting is not in the shared data keys");
   ok(errs.length === 0, "no console errors" + (errs.length ? ": " + errs.join("|") : ""));

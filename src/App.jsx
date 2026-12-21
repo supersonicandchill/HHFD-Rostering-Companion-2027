@@ -148,7 +148,7 @@ function AppShell({ unitKey, onSwitchUnit, logoTick, bumpLogo }) {
       <div className="hdr" style={base.hdr}>
         {logo && <img src={logo} alt="HHFD" style={{ width: 42, height: 42, flexShrink: 0 }} />}
                 <nav className="hdr-nav" style={{ display: "flex", gap: 6, flex: 1, overflowX: "auto", padding: "8px 0" }}>
-          {TABS.filter((t) => showAllTabs || t.id === "today" || t.id === "planner" || t.id === tab).map((t) => {
+          {TABS.filter((t) => showAllTabs || t.id === "today" || t.id === "planner").map((t) => {
             const active = tab === t.id;
             return (
               <button key={t.id} onClick={() => setTab(t.id)}

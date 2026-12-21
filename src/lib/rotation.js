@@ -10,6 +10,13 @@
 import { buildSlotMeta, meetsReq, absenceDef, certDef, getShiftUnit } from "./core.js";
 
 export const ROTATION_VERSION = 2;
+
+// Float A and Float B are positions in a rotation, but they are not seats on a rig.
+// On a day board they become the first and second names in the Float Bullpen (on duty, unseated, priority order).
+export const FLOAT_SLOTS = [
+  { id: "float_a", label: "Float A", requiredCert: null },
+  { id: "float_b", label: "Float B", requiredCert: null },
+];
 export const emptyRotations = () => ({ v: ROTATION_VERSION, byStation: {} });
 export const isRotationDoc = (d) => !!d && !Array.isArray(d) && d.v === ROTATION_VERSION && !!d.byStation && typeof d.byStation === "object";
 
@@ -61,7 +68,7 @@ export function unitShiftDates(anchor, unitKey, from, count) {
 // Seats that no longer exist on the apparatus (it was edited) are ignored.
 // Stations are read in their on-screen order, so if one person is listed twice the earlier seat wins.
 export function rotationAssignFor(doc, date, stations) {
-  const out = {}, dup = [];
+  const out = {}, dup = [], floats = [];
   const seen = new Set();
   (stations || []).forEach((st) => st.units.forEach((u) => {
     u.slots.forEach((sl) => {
@@ -71,13 +78,20 @@ export function rotationAssignFor(doc, date, stations) {
       seen.add(empId); out[sl.id] = empId;
     });
   }));
-  return { assign: out, duplicates: dup };
+  // Floats are read after every seat, so a person listed in a seat and as a float keeps the seat.
+  (stations || []).forEach((st) => FLOAT_SLOTS.forEach((fs) => {
+    const empId = getEntry(doc, st.id, date, fs.id);
+    if (!empId) return;
+    if (seen.has(empId)) { dup.push({ slotId: fs.id, empId }); return; }
+    seen.add(empId); floats.push(empId);
+  }));
+  return { assign: out, duplicates: dup, floats };
 }
 
 // People listed in more than one seat on one date (for the warning on the entry screen).
 export function duplicatesOnDate(doc, date, stations) {
   const count = {};
-  (stations || []).forEach((st) => st.units.forEach((u) => { u.slots.forEach((sl) => { const e = getEntry(doc, st.id, date, sl.id); if (e) count[e] = (count[e] || 0) + 1; }); }));
+  (stations || []).forEach((st) => { st.units.forEach((u) => { u.slots.forEach((sl) => { const e = getEntry(doc, st.id, date, sl.id); if (e) count[e] = (count[e] || 0) + 1; }); }); FLOAT_SLOTS.forEach((fs) => { const e = getEntry(doc, st.id, date, fs.id); if (e) count[e] = (count[e] || 0) + 1; }); });
   return new Set(Object.keys(count).filter((k) => count[k] > 1));
 }
 
@@ -87,7 +101,7 @@ export function duplicatesOnDate(doc, date, stations) {
 //  * Absent people are NOT added to the on-duty list (they are not working), so the on-duty count stays honest.
 //  * A person already sitting in a different seat is moved to the rotation seat.
 //  * Seats the rotation says nothing about, notes and everyone else are left exactly as they were.
-export function applyRotation(dayState, assign, roster, stations) {
+export function applyRotation(dayState, assign, roster, stations, floatIds = []) {
   const meta = buildSlotMeta(stations);
   const slotLabel = {};
   stations.forEach((st) => st.units.forEach((u) => u.slots.forEach((sl) => { slotLabel[sl.id] = { text: `${u.label} · ${sl.label}`, cert: sl.requiredCert || null }; })));
@@ -105,7 +119,20 @@ export function applyRotation(dayState, assign, roster, stations) {
     else if (!onDuty.includes(empId)) onDuty.push(empId);
     if (lab.cert && !meetsReq(emp, lab.cert)) flags.push({ kind: "lacks", slotId, seat: lab.text, name: emp.name, why: certDef(lab.cert)?.label || lab.cert });
   });
-  return { next: { ...dayState, onDuty, assignments }, flags, filled, replaced };
+  // Floats: on duty, not seated, first in the Float Bullpen in the order the rotation gives (A then B).
+  const rotFloats = [];
+  floatIds.forEach((empId) => {
+    const emp = roster.find((e) => e.id === empId);
+    if (!emp) { flags.push({ kind: "missing", slotId: "float", seat: "Float Bullpen", name: "(person no longer on the roster)" }); return; }
+    if (emp.absence) { flags.push({ kind: "absent", slotId: "float", seat: "Float Bullpen", name: emp.name, why: absenceDef(emp.absence)?.label || emp.absence }); return; }
+    Object.keys(assignments).forEach((sid) => { if (assignments[sid] === empId && !(sid in assign)) assignments[sid] = null; });
+    if (!onDuty.includes(empId)) onDuty.push(empId);
+    rotFloats.push(empId); filled++;
+  });
+  const floats = rotFloats.length ? [...rotFloats, ...(dayState.floats || []).filter((x) => !rotFloats.includes(x))] : dayState.floats;
+  const next = { ...dayState, onDuty, assignments };
+  if (floats) next.floats = floats;
+  return { next, flags, filled, replaced };
 }
 
 // Would applying this change a seat that is already filled by someone else?

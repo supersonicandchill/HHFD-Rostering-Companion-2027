@@ -98,13 +98,13 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
   const [rotScope, setRotScope] = useState("all");
   const scopeId = rotScope==="all" || stations.some(st=>st.id===rotScope) ? rotScope : "all";
   const scopeStations = useMemo(()=> scopeId==="all" ? stations : stations.filter(st=>st.id===scopeId), [stations, scopeId]);
-  const rot = useMemo(()=> rotationDoc && rotationDate ? rotationAssignFor(rotationDoc, rotationDate, scopeStations) : { assign:{}, duplicates:[] }, [rotationDoc, rotationDate, scopeStations]);
-  const rotPerStation = useMemo(()=> stations.map(st=>({ st, n: rotationDoc && rotationDate ? Object.keys(rotationAssignFor(rotationDoc, rotationDate, [st]).assign).length : 0 })), [rotationDoc, rotationDate, stations]);
-  const rotCount = Object.keys(rot.assign).length;
+  const rot = useMemo(()=> rotationDoc && rotationDate ? rotationAssignFor(rotationDoc, rotationDate, scopeStations) : { assign:{}, duplicates:[], floats:[] }, [rotationDoc, rotationDate, scopeStations]);
+  const rotPerStation = useMemo(()=> stations.map(st=>({ st, n: rotationDoc && rotationDate ? (()=>{ const r=rotationAssignFor(rotationDoc, rotationDate, [st]); return Object.keys(r.assign).length + r.floats.length; })() : 0 })), [rotationDoc, rotationDate, stations]);
+  const rotCount = Object.keys(rot.assign).length + rot.floats.length;
   const [rotConf, setRotConf] = useState(false);
   const [rotReport, setRotReport] = useState(null);
   function runRotation() {
-    const res = applyRotation(dayState, rot.assign, roster, scopeStations);
+    const res = applyRotation(dayState, rot.assign, roster, scopeStations, rot.floats);
     onChange(res.next); setRotConf(false);
     setRotReport({ ...res, dupNames: rot.duplicates.map(d=>roster.find(e=>e.id===d.empId)?.name||"someone") });
   }

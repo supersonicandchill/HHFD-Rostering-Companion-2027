@@ -94,5 +94,20 @@ ck(!R.getEntry(cl, "s22", "2026-12-20", "sl_e22o") && R.getEntry(cl, "s22", "202
   ok("blank position clears", getEntry(applyGrid(r.doc, "s22", gridCells([{ slotId: "D", empId: "" }], ["d1"])).doc, "s22", "d1", "D") === null);
 }
 
+// Float A / Float B
+{
+  const d = "2026-12-20"; let doc = R.emptyRotations();
+  doc = R.setEntry(doc, "s22", d, "float_b", "c"); doc = R.setEntry(doc, "s22", d, "float_a", "b");
+  doc = R.setEntry(doc, "s22", d, "sl_e22o", "a");
+  const r = R.rotationAssignFor(doc, d, st.filter((x) => x.id === "s22"));
+  ck(JSON.stringify(r.floats) === '["b","c"]' && r.assign.sl_e22o === "a", "floats come back in order A then B, seats unaffected");
+  const base = { onDuty: [], assignments: { sl_e22p: "b" }, notes: "" };
+  const res = R.applyRotation(base, r.assign, roster, st, r.floats);
+  ck(JSON.stringify(res.next.floats) === '["b","c"]' && res.next.onDuty.includes("b") && res.next.onDuty.includes("c"), "floats are on duty and first in the bullpen");
+  ck(res.next.assignments.sl_e22p == null && res.next.assignments.sl_e22o === "a", "a float is lifted out of a seat they held");
+  doc = R.setEntry(doc, "s22", d, "float_a", "a");
+  ck(R.rotationAssignFor(doc, d, st.filter((x) => x.id === "s22")).duplicates.some((x) => x.slotId === "float_a"), "same person in a seat and as a float is flagged, seat wins");
+}
+
 console.log(fails ? "FAILURES: " + fails : "ALL ROTATION LOGIC CHECKS PASSED"); process.exit(fails ? 1 : 0);
 

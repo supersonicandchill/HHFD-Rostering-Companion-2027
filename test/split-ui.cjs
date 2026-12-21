@@ -9,7 +9,7 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   const roster = seed.data.hhfd_v3_roster; const id = (n) => roster.find((e) => e.name === n).id;
   const D1 = fmt(new Date());
   const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: "new", args: ["--no-sandbox"] });
-  const page = await b.newPage(); await page.setViewport({ width: 1280, height: 1100 });
+  const page = await b.newPage(); await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hhfd_ui_shift_table","1"); } catch {} });  await page.setViewport({ width: 1280, height: 1100 });
   const errs = []; page.on("pageerror", (e) => errs.push(String(e))); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   page.on("dialog", (d) => { errs.push("UNEXPECTED DIALOG " + d.message()); d.dismiss(); });
   await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" });
@@ -122,34 +122,15 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   ok((await bigCount()) === 4, "count back to 4 full people (shows " + (await bigCount()) + ")");
   // drag a roster name onto the open 2nd rider slot is covered by the picker; seat Flintstone again by drop is covered by rottouch tests.
 
-  // ---- 6. Rotations tab: edit seats and rigs
-  await clickText("Rotations"); await sleep(300);
-  const seatsOf = () => page.evaluate(() => [...document.querySelector("select[data-cell]").closest("table").querySelectorAll("thead th")].map((t) => t.innerText).slice(1));
-  const before = await seatsOf();
-  await page.evaluate(() => document.querySelector("[data-seat-toggle]")?.click()); await sleep(150);
-  ok(!!(await page.$("[data-seat-editor]")) && before.length === 8, "seat editor shows on Rotations; Station 22 has 8 seats today: " + before.length);
-  await clickText("\\+ Add a rig"); await sleep(200);
+  // ---- 6. Apparatus tab: add a rig, then remove it (type-to-confirm, kept in Recently removed)
+  await page.evaluate(() => [...document.querySelectorAll("nav.hdr-nav button")].find((x) => /Apparatus/.test(x.innerText)).click()); await sleep(300);
+  await page.evaluate(() => { const card = document.querySelector('[data-station-card]'); [...card.querySelectorAll("button")].find((b) => /Add Apparatus/.test(b.innerText)).click(); }); await sleep(200);
   await page.type('input[placeholder="Engine 22"]', "Rescue 22");
-  for (let i = 0; i < 7; i++) await clickText("\\+ Add Position");
-  const labels = ["Officer", "Driver", "Seat 3", "Seat 4", "Seat 5", "Seat 6", "Seat 7"];
-  const inputs = await page.$$('input[placeholder="Position label"]');
-  ok(inputs.length === 7, "can add seven positions to one rig");
-  for (let i = 0; i < 7; i++) await inputs[i].type(labels[i]);
-  // reorder: move Driver up above Officer
-  await page.evaluate(() => { const rows = [...document.querySelectorAll("[data-seat-row]")]; rows[1].querySelector("[data-seat-up]").click(); }); await sleep(100);
-  const order = await page.evaluate(() => [...document.querySelectorAll('input[placeholder="Position label"]')].map((i) => i.value));
-  ok(order[0] === "Driver" && order[1] === "Officer", "reorder: Driver moved above Officer: " + order.join(","));
-  await page.evaluate(() => { const rows = [...document.querySelectorAll("[data-seat-row]")]; rows[0].querySelector("[data-seat-down]").click(); }); await sleep(100);
+  for (let i = 0; i < 2; i++) await clickText("\\+ Add Position");
+  const ins = await page.$$('input[placeholder="Position label"]');
+  await ins[0].type("Officer"); await ins[1].type("Driver");
   await clickText("^Save$"); await sleep(300);
-  const after = await seatsOf();
-  ok(after.length === 15 && after.includes("Rescue 22 · Officer") && after.includes("Rescue 22 · Seat 7"), "new 7-seat rig shows up in the rotation table (15 columns): " + after.slice(8).join(" | "));
-  // edit a rig: remove a seat, rename
-  await page.evaluate(() => { const row = [...document.querySelectorAll("[data-rig-row]")].find((r) => /Rescue 22/.test(r.innerText)); [...row.querySelectorAll("button")].find((b) => /Edit seats/.test(b.innerText)).click(); }); await sleep(200);
-  await page.evaluate(() => { const rows = [...document.querySelectorAll("[data-seat-row]")]; [...rows[6].querySelectorAll("button")].find((b) => b.innerText.trim() === "✕").click(); }); await sleep(100);
-  await clickText("^Save$"); await sleep(300);
-  ok((await seatsOf()).length === 14, "removed one seat: 6 seats on that rig (14 columns)");
-  // the Rotations tab no longer has a button that removes a rig
-  ok(await page.evaluate(() => ![...document.querySelectorAll("[data-rig-row] button")].some((b) => b.innerText.trim() === "✕")), "no remove button on the Rotations tab's rig list");
+  ok(await page.evaluate(() => !!document.querySelector('[data-rig-card="Rescue 22"]')), "a rig can be added on the Apparatus tab");
   // remove the rig on the Apparatus tab (it asks first, and it is kept so it can be restored)
   await page.evaluate(() => [...document.querySelectorAll("nav.hdr-nav button")].find((x) => /Apparatus/.test(x.innerText)).click()); await sleep(300);
   await page.evaluate(() => { const card = document.querySelector('[data-rig-card="Rescue 22"]'); [...card.querySelectorAll("button")].find((b) => b.innerText.trim() === "✕").click(); }); await sleep(200);
@@ -167,7 +148,7 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).flatMap((s) => s.units.map((u) => u.label)));
   ok(saved.includes("Rescue 22"), "Restore puts the rig back");
   const seatCount = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).flatMap((s) => s.units).find((u) => u.label === "Rescue 22").slots.length);
-  ok(seatCount === 6, "restored with the same 6 seats");
+  ok(seatCount === 2, "restored with the same 2 seats");
   ok(await page.evaluate(() => !document.querySelector("[data-removed-row]")), "restored item leaves the Recently removed list");
   // removing a whole station keeps it too
   await page.evaluate(() => { const card = document.querySelector('[data-station-card="Station 25"]'); [...card.querySelectorAll("button")].find((b) => b.innerText.trim() === "✕" && !b.closest("[data-rig-card]")).click(); }); await sleep(200);

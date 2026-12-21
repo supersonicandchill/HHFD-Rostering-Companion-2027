@@ -12,7 +12,7 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   const id = (n) => seed.data.hhfd_v3_roster.find((e) => e.name === n).id; // look people up by their ORIGINAL names
   const oldRot = [{ id: "old1", name: "Old builder rotation", cycleDays: 3, startDate: D1, stepDays: 1, positions: [{ id: "p1", label: "Seat 1", slotId: null }], crew: [{ id: "c1", empId: null, label: "X" }] }];
   const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: "new", args: ["--no-sandbox"] });
-  const page = await b.newPage(); const errs = [], reqs = [];
+  const page = await b.newPage(); await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hhfd_ui_shift_table","1"); } catch {} });  const errs = [], reqs = [];
   page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   page.on("request", (r) => { if (!/^(http:\/\/localhost|data:|blob:)/.test(r.url())) reqs.push(r.url()); });
   await page.setViewport({ width: 1280, height: 1000 });
@@ -34,8 +34,8 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   check(/Rotations/.test(await txt()) && !/Create first rotation|New Rotation|Crew \(drag/.test(await txt()), "the old builder is gone from the Rotations tab");
   const cells = await page.evaluate(() => document.querySelectorAll("select[data-cell]").length);
   const heads = await page.evaluate(() => [...document.querySelector("select[data-cell]").closest("table").querySelectorAll("thead th")].map((t) => t.innerText));
-  check(heads.length === 9 && heads[0] === "Date" && !heads.some((h) => /Medic 24/.test(h)), "Station 22 table: Date + 8 seats, Medic 24 (backup) not offered: " + heads.slice(1).join(" | "));
-  check(cells === 80, "10 shifts x 8 seats = 80 cells (" + cells + ")");
+  check(heads.length === 11 && heads[0] === "Date" && !heads.some((h) => /Medic 24/.test(h)), "Station 22 table: Date + 8 seats + 2 floats, Medic 24 (backup) not offered: " + heads.slice(1).join(" | "));
+  check(cells === 100, "10 shifts x 10 positions = 100 cells (" + cells + ")");
   const firstDate = await page.evaluate(() => document.querySelector("select[data-cell]").dataset.cell.split("|")[0]);
   check(firstDate === D1, "first row is today (Unit 2 is on duty today): " + firstDate);
   check(await page.evaluate(() => [...document.querySelectorAll('button[aria-pressed="true"]:not([data-tabs-toggle])')].map((x) => x.innerText).join() === "Unit 2"), "Unit 2 button is selected (the unit chosen at start)");
@@ -103,7 +103,7 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
     const o = URL.createObjectURL; URL.createObjectURL = (bl) => { window.__blob = bl; return o.call(URL, bl); };
     window.open = () => ({ document: { write: (h) => { window.__print = h; }, close() {} } }); });
   await click("^Copy Table$"); await sleep(300);
-  const clip = await page.evaluate(() => window.__clip || ""); check(clip.split("\n").length === 11 && clip.split("\n")[0].split("\t").length === 10, "Copy Table: 1 header + 10 rows, tab separated, 10 columns");
+  const clip = await page.evaluate(() => window.__clip || ""); check(clip.split("\n").length === 11 && clip.split("\n")[0].split("\t").length === 12, "Copy Table: 1 header + 10 rows, tab separated, 12 columns");
   await click("^Export CSV$"); await sleep(300);
   const csv = await page.evaluate(async () => (window.__blob ? await window.__blob.text() : "")); check(csv.split("\r\n").length === 11 && /Flintstone/.test(csv), "Export CSV: 11 lines and contains the entered names");
   await click("Print"); await sleep(300);

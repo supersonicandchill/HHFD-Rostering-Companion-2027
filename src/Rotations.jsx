@@ -1,10 +1,8 @@
 import React, { useState, useMemo } from "react";
 import { unitDef, UNIT_DEFS, todayStr, getShiftUnit, fmtDateShort, escapeHtml, sortRoster, meetsReq, certDef } from "./lib/core.js";
 import { getLogoSync } from "./lib/logo.js";
-import { setEntry, getEntry, clearStation, unitShiftDates, duplicatesOnDate, gridCells, applyGrid } from "./lib/rotation.js";
+import { FLOAT_SLOTS, setEntry, getEntry, clearStation, unitShiftDates, duplicatesOnDate, gridCells, applyGrid } from "./lib/rotation.js";
 import { C, Btn, base, SectionTitle, Confirm } from "./ui.jsx";
-import { UnitModal } from "./Apparatus.jsx";
-import { uid } from "./lib/core.js";
 
 // ─── ROTATIONS = AN ENTRY SPOT, NOT A BUILDER ────────────────────────────────
 // You type in what your rotation already IS: for one unit and one station, which person
@@ -37,20 +35,21 @@ function printTable(title, sub, matrix) {
   w.document.close();
 }
 
-export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly, onAddStation, setStations }) {
+export function RotationsTab({ roster, stations, rotations, setRotations, anchor, activeUnit, readOnly, onAddStation }) {
   const realStations = useMemo(() => stations.filter((s) => s.units.length), [stations]);
   const [unit, setUnit] = useState(activeUnit || "1");
   const [stationId, setStationId] = useState(null);
-  const [from, setFrom] = useState(todayStr());
+  const from = todayStr();
   const [count, setCount] = useState(10);
   const [clearConf, setClearConf] = useState(false);
+  // The full date-by-seat table is hidden: the Rotating crew box is the way to build and check a rotation.
+  // It is kept for power use and the test suite. Turn it on for this device with localStorage hhfd_ui_shift_table = "1".
+  let showTable = false; try { showTable = localStorage.getItem("hhfd_ui_shift_table") === "1"; } catch { /* ignore */ }
   const [gridState, setGridState] = useState({ key: null, rows: [] });
   const [helpOpen, setHelpOpen] = useState(false);
-  const [seatsOpen, setSeatsOpen] = useState(false);
   const [gridStart, setGridStart] = useState("");
   const [gridN, setGridN] = useState(26);
   const [gridConf, setGridConf] = useState(null);
-  const [editUnit, setEditUnit] = useState(null);
   const [msg, setMsg] = useState("");
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(""), 2500); };
 
@@ -60,7 +59,7 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
     const same = u.slots.filter((x) => x.label === sl.label);
     const tag = same.length > 1 ? ` (${same.indexOf(sl) + 1} of ${same.length})` : "";
     return { ...sl, unitLabel: u.label, header: `${u.label} · ${sl.label}${tag}` };
-  })) : []), [station]);
+  })).concat(FLOAT_SLOTS.map((f) => ({ ...f, unitLabel: "Floats", header: f.label }))) : []), [station]);
   const dates = useMemo(() => unitShiftDates(anchor, unit, from || todayStr(), count), [anchor, unit, from, count]);
   const sorted = useMemo(() => sortRoster(roster), [roster]);
   const mine = sorted.filter((e) => e.unit === unit), others = sorted.filter((e) => e.unit !== unit);
@@ -127,7 +126,7 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
 
   return (
     <div style={{ padding: 14, maxWidth: 1100 }}>
-      <SectionTitle sub="Type in who sits where on each shift. This is a planning reference, not the real schedule. Nothing here changes a day board until you tap Fill from rotation on Today.">
+      <SectionTitle sub="Set who rides each position on shift 1 and the app rotates everyone from there. This is a planning reference, not the real schedule. Nothing here changes a day board until you tap Fill from rotation on Today.">
         🔄 Rotations
       </SectionTitle>
 
@@ -152,12 +151,8 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
             {onAddStation && <button type="button" data-add-station="1" onClick={onAddStation}
               style={{ display: "block", marginTop: 5, background: "none", border: "none", padding: 0, color: C.teal, fontWeight: 800, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>+ Add a station</button>}
           </div>
-          <div>
-            <label style={base.lbl}>Show shifts starting</label>
-            <input style={{ ...base.input, width: 165 }} type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start date" />
-          </div>
           <div style={{ fontSize: 12, color: C.textSub, flex: 1, minWidth: 200 }}>
-            Each row is a shift when <b style={{ color: ud?.text }}>{ud?.label}</b> is on duty (every third day). Pick a person for each seat. Leave a seat blank if the rotation does not say. Every station has its own table for each of the three units. A new station appears in the Station list once it has at least one apparatus.
+            <b style={{ color: ud?.text }}>{ud?.label}</b> is on duty every third day. Every station has its own rotation for each of the three units.
           </div>
         </div>
       </div>
@@ -194,7 +189,7 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
                 <select data-grid-seat style={{ ...sel, minWidth: 210 }} value={r.slotId || ""} disabled={readOnly} aria-label={`Position ${i + 1} (seat name as on the Today view)`}
                   onChange={(e) => setRow(i, { slotId: e.target.value })}>
                   <option value="">Position (seat)…</option>
-                  {station.units.map((u) => (
+                  {[...station.units, { id: "floats", label: "Floats" }].map((u) => (
                     <optgroup key={u.id} label={u.label}>
                       {seats.filter((sl) => sl.unitLabel === u.label).map((sl) => <option key={sl.id} value={sl.id} disabled={usedSlots.has(sl.id) && sl.id !== r.slotId}>{sl.header}</option>)}
                     </optgroup>
@@ -239,34 +234,14 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
                 {[13, 26, 52].map((n) => <option key={n} value={n}>{n} shifts</option>)}
               </select></div>
             <Btn data-grid-build variant="primary" disabled={readOnly || !canBuild} onClick={tryGrid}>Build rotation</Btn>
+            <Btn data-grid-clear variant="danger" size="sm" disabled={readOnly || !filledCount} onClick={() => setClearConf(true)}>Clear built shifts</Btn>
             {!canBuild && !readOnly && <span data-grid-why="1" style={{ fontSize: 12, color: C.textSub, paddingBottom: 9 }}>Pick a seat and a person for at least one position.</span>}
           </div>
           <div style={{ fontSize: 11, color: C.textSub, marginTop: 6 }}>This writes the shifts into the table below. You can still change any single shift by hand afterward. Build again later to extend it.</div>
         </div>
       )}
 
-      {station && setStations && (
-        <div style={{ ...base.card, marginBottom: 14 }} data-seat-editor="1">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: seatsOpen ? 8 : 0 }}>
-            <button type="button" data-seat-toggle aria-expanded={seatsOpen} onClick={() => setSeatsOpen(!seatsOpen)}
-              style={{ flex: 1, textAlign: "left", background: "none", border: "none", padding: 0, fontSize: 14, fontWeight: 900, color: C.navy, cursor: "pointer" }}>{seatsOpen ? "▾" : "▸"} Edit the rigs and seats at {station.label} <span style={{ fontWeight: 600, fontSize: 12, color: C.textSub }}>(rarely needed)</span></button>
-            {seatsOpen && <Btn onClick={() => setEditUnit({ stId: station.id, unit: { id: uid(), label: "", minSlots: 1, slots: [] } })} disabled={readOnly} variant="secondary" size="sm">+ Add a rig</Btn>}
-          </div>
-          {seatsOpen && (<>
-          <div style={{ fontSize: 12, color: C.textSub, marginBottom: 8, lineHeight: 1.5 }}>Each rig can have any number of seats. To remove a rig, use the Apparatus tab, which keeps it under Recently removed. Edit a rig to add or remove seats, rename them, set the cert a seat needs, or change the order. The table below follows this order.</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {station.units.map((u) => (
-              <div key={u.id} data-rig-row={u.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "7px 10px" }}>
-                <span style={{ fontWeight: 800, fontSize: 13, color: C.text, minWidth: 110 }}>{u.label}</span>
-                <span style={{ flex: 1, fontSize: 12, color: C.textSub }}>{u.slots.length} seat{u.slots.length === 1 ? "" : "s"}: {u.slots.map((sl) => sl.label || "(no name)").join(", ") || "none yet"}</span>
-                <Btn onClick={() => setEditUnit({ stId: station.id, unit: { ...u, slots: u.slots.map((sl) => ({ ...sl })) } })} disabled={readOnly} variant="secondary" size="sm">✎ Edit seats</Btn>
-                              </div>
-            ))}
-          </div>
-          </>)}
-        </div>
-      )}
-
+      {showTable && (
       <div style={base.card}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
           <div style={{ flex: 1, fontSize: 15, fontWeight: 900, color: C.navy, borderLeft: `4px solid ${C.teal}`, paddingLeft: 9 }}>{station?.label} · {ud?.label}</div>
@@ -321,9 +296,8 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
           <span style={{ fontSize: 11, color: C.textSub }}>⚠ = does not hold the cert the seat asks for, or listed in two seats on one date. It is only a heads-up; nothing is blocked.</span>
         </div>
       </div>
+      )}
 
-      {editUnit && <UnitModal stId={editUnit.stId} unit={editUnit.unit} onClose={() => setEditUnit(null)}
-        onSave={(stId, unit) => { setStations(stations.map((s) => s.id !== stId ? s : { ...s, units: s.units.find((x) => x.id === unit.id) ? s.units.map((x) => x.id === unit.id ? unit : x) : [...s.units, unit] })); setEditUnit(null); }} />}
       {gridConf && <Confirm msg={`${gridConf.changed} seat(s) already hold a different person on those dates. Replace them with the rotation?`} onYes={() => runGrid(gridConf.cells)} onNo={() => setGridConf(null)} />}
       {clearConf && <Confirm msg={`Clear every entry for ${station.label} on ${ud.label}'s shifts, including dates not shown on screen? Other stations and units are not touched.`} yesLabel="Clear"
         onYes={() => { setRotations(clearStation(rotations, station.id, anchor, unit)); setClearConf(false); }} onNo={() => setClearConf(false)} />}

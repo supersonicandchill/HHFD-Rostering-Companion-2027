@@ -8,7 +8,7 @@ const VIEW = "view-pass-12345", EDIT = "edit-pass-67890";
   const seed = JSON.parse(fs.readFileSync(process.argv[2], "utf8")); const errs = [];
   const T = new Date(); const ds = `${T.getFullYear()}-${String(T.getMonth() + 1).padStart(2, "0")}-${String(T.getDate()).padStart(2, "0")}`;
   const device = async (name, withSeed) => {
-    const ctx = await b.createBrowserContext(); const page = await ctx.newPage(); await page.setViewport({ width: 1200, height: 1000 });
+    const ctx = await b.createBrowserContext(); const page = await ctx.newPage(); await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hhfd_ui_shift_table","1"); } catch {} });  await page.setViewport({ width: 1200, height: 1000 });
     page.on("pageerror", (e) => errs.push(name + ": " + e.message)); page.on("console", (m) => m.type() === "error" && !/503|Failed to load resource/.test(m.text()) && errs.push(name + ": " + m.text()));
     await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" });
     await page.evaluate((seed, ds, withSeed) => { if (withSeed) Object.entries(seed.data).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v))); localStorage.setItem("hhfd_active_unit", JSON.stringify("2")); localStorage.setItem("hhfd_v3_anchor", JSON.stringify({ date: ds, unit: "2" })); }, seed, ds, withSeed);
@@ -57,7 +57,7 @@ const VIEW = "view-pass-12345", EDIT = "edit-pass-67890";
   const appLink = await A.evaluate(() => window.__clip); check(appLink && appLink === mkLink(VIEW), "app's 'Copy join link' makes the expected view-passcode link");
 
   // ── B: brand-new empty device joins with the VIEW link
-  const B = await (async () => { const ctx = await b.createBrowserContext(); const page = await ctx.newPage(); await page.setViewport({ width: 1200, height: 1000 }); page.on("pageerror", (e) => errs.push("B: " + e.message)); await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" }); await page.evaluate(() => localStorage.setItem("hhfd_active_unit", JSON.stringify("1"))); await page.goto(appLink, { waitUntil: "networkidle0" }); await page.reload({ waitUntil: "networkidle0" }).catch(() => {}); return page; })();
+  const B = await (async () => { const ctx = await b.createBrowserContext(); const page = await ctx.newPage(); await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hhfd_ui_shift_table","1"); } catch {} });  await page.setViewport({ width: 1200, height: 1000 }); page.on("pageerror", (e) => errs.push("B: " + e.message)); await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" }); await page.evaluate(() => localStorage.setItem("hhfd_active_unit", JSON.stringify("1"))); await page.goto(appLink, { waitUntil: "networkidle0" }); await page.reload({ waitUntil: "networkidle0" }).catch(() => {}); return page; })();
   // reload dropped the hash, so open the link again properly
   await B.goto("about:blank"); await B.goto(appLink, { waitUntil: "networkidle0" }); await sleep(1500);
   check(/Connected with the view-only passcode/.test(await txt(B)), "B opens the view link and sees the connect dialog");
@@ -67,7 +67,7 @@ const VIEW = "view-pass-12345", EDIT = "edit-pass-67890";
   check(/Shared · view only/.test(await txt(B)) && /View only\. You can look, print and copy/.test(await txt(B)), "B shows view-only pill and banner");
 
   // ── C: second edit device (empty) joins with the EDIT link
-  const C = await (async () => { const ctx = await b.createBrowserContext(); const page = await ctx.newPage(); await page.setViewport({ width: 1200, height: 1000 }); page.on("pageerror", (e) => errs.push("C: " + e.message)); await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" }); await page.evaluate(() => localStorage.setItem("hhfd_active_unit", JSON.stringify("3"))); await page.goto(mkLink(EDIT), { waitUntil: "networkidle0" }); await sleep(1500); return page; })();
+  const C = await (async () => { const ctx = await b.createBrowserContext(); const page = await ctx.newPage(); await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hhfd_ui_shift_table","1"); } catch {} });  await page.setViewport({ width: 1200, height: 1000 }); page.on("pageerror", (e) => errs.push("C: " + e.message)); await page.goto("http://localhost:4173/", { waitUntil: "networkidle0" }); await page.evaluate(() => localStorage.setItem("hhfd_active_unit", JSON.stringify("3"))); await page.goto(mkLink(EDIT), { waitUntil: "networkidle0" }); await sleep(1500); return page; })();
   check(await click(C, "Load shared data onto this device"), "C loads shared data"); await sleep(2500);
   check((await ls(C, "hhfd_v3_roster"))?.length === 62 && /Shared · editing/.test(await txt(C)), "C has the roster and is editing");
 
