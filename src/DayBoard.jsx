@@ -301,7 +301,8 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-he
 .notes-area{ flex:1; min-height:200px; margin-top:8px; display:flex; flex-direction:column; border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; }
 .notes-area-hdr{ background:${ud0.bg}; border-bottom:1.5px solid ${ud0.color}; padding:3px 8px; font-size:10px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; color:${ud0.text}; }
 .notes-typed{ font-size:11px; line-height:24px; white-space:pre-wrap; padding:0 8px; }
-.notes-lines{ flex:1; background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 23px, #c9c9c9 23px, #c9c9c9 24px); }
+.notes-lines{ flex:1; overflow:hidden; position:relative; }
+.notes-rule{ height:24px; border-bottom:1px solid #c9c9c9; }
 .page-footer{ margin-top:5px; display:flex; justify-content:space-between; font-size:8px; color:#888; }
 @page{ margin:1in; size:letter portrait; }
 @media print{ body{ min-height:calc(11in - 2in - 2px); -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
@@ -330,7 +331,7 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
 
 
 
-<div class="notes-area"><div class="notes-area-hdr">Notes</div><div class="notes-lines">${shiftNotesInBox}</div></div>
+<div class="notes-area"><div class="notes-area-hdr">Notes</div><div class="notes-lines"><div style="position:absolute;inset:0">${"<div class=\"notes-rule\"></div>".repeat(40)}</div><div style="position:relative">${shiftNotesInBox}</div></div></div>
 
 <div class="page-footer">
   <span>Huber Heights Division of Fire &nbsp;·&nbsp; Daily Staffing</span>
