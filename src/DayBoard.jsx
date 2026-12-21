@@ -244,7 +244,8 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
     // Shift notes print at the top of the Notes box; the rest of the box stays blank for handwriting
     let shiftNotesInBox = "";
     if (notes && notes.trim() && RULES.print?.notes !== false) {
-      shiftNotesInBox = `<div class="notes-typed">${escapeHtml(notes)}</div>`;
+      const noteLines = notes.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 105)), 0);
+      shiftNotesInBox = `<div class="notes-typed${noteLines > 12 ? " notes-long" : ""}">${escapeHtml(notes)}</div>`;
     }
 
     const h = `<!DOCTYPE html>
@@ -255,7 +256,7 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 html,body{ background:#fff; }
-body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-height:100vh; display:flex; flex-direction:column; }
+body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; height:8.9in; overflow:hidden; display:flex; flex-direction:column; }
 .page-header{ display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2.5px solid ${ud0.color}; padding-bottom:6px; margin-bottom:8px; }
 .dept{ font-size:17px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; }
 .doc-sub{ font-size:10px; letter-spacing:2px; text-transform:uppercase; color:#555; margin-top:2px; }
@@ -298,18 +299,20 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-he
 .wd-val{ font-size:8px; font-weight:600; word-break:break-word; min-height:10px; }
 .wd-empty{ color:#bbb; }
 /* the notes area takes whatever page is left, ruled like paper */
-.notes-area{ flex:1; min-height:200px; margin-top:8px; display:flex; flex-direction:column; border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; }
+.notes-area{ flex:1 1 0; min-height:0; margin-top:8px; display:flex; flex-direction:column; border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; }
 .notes-area-hdr{ background:${ud0.bg}; border-bottom:1.5px solid ${ud0.color}; padding:3px 8px; font-size:10px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; color:${ud0.text}; }
 .notes-typed{ font-size:11px; line-height:24px; white-space:pre-wrap; padding:0 8px; }
+.notes-long{ font-size:9px; line-height:12px; }
 .notes-lines{ flex:1; overflow:hidden; position:relative; }
 .notes-rule{ height:24px; border-bottom:1px solid #c9c9c9; }
 .page-footer{ margin-top:5px; display:flex; justify-content:space-between; font-size:8px; color:#888; }
 @page{ margin:1in; size:letter portrait; }
-@media print{ body{ min-height:calc(11in - 2in - 2px); -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+@media print{ body{ height:8.9in; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 </style>
 </head>
 <body>
 
+<div id="top">
 <div class="page-header">
   <div style="display:flex;align-items:center;gap:9px">
     ${logoHtml}
@@ -328,6 +331,7 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-he
 ${apparatusHtml}
 ${daysOffHtml}
 ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div></div>"}${weeklyHtml || "<div></div>"}</div>` : ""}
+</div>
 
 
 
@@ -338,7 +342,20 @@ ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div>
   <span>Generated ${generated}</span>
 </div>
 
-<script>window.onload=()=>{ window.print(); }<\/script>
+<script>
+// One page, always. The Notes box takes whatever is left under the staffing. If the staffing grows so much that
+// the box would drop below about 1.2 inches, shrink the staffing part a little until it fits.
+window.onload=()=>{
+  const top=document.getElementById("top"), box=document.querySelector(".notes-area"), foot=document.querySelector(".page-footer");
+  const need=1.2*96; let z=1;
+  const free=()=>document.body.clientHeight-top.getBoundingClientRect().height-foot.getBoundingClientRect().height-16;
+  const typed=document.querySelector(".notes-typed"), lines=document.querySelector(".notes-lines");
+  const clipped=()=>typed && typed.scrollHeight>lines.clientHeight+1;
+  while((free()<need || clipped()) && z>0.55){ z-=0.03; top.style.zoom=z; }
+  if(clipped()){ const m=document.createElement("span"); m.textContent="  (notes cut off: see them in the app)"; m.style.cssText="font-weight:400;letter-spacing:0;text-transform:none;color:#555"; document.querySelector(".notes-area-hdr").appendChild(m); }
+  window.print();
+};
+<\/script>
 <\/body>
 <\/html>`;
 
