@@ -45,7 +45,7 @@ export const SECTIONS = [
     id: "print", part: "daily", tabs: ["today", "planner"], title: "Print the sheet", shot: null,
     quick: ["Tap 🖨 Print. A one-page sheet opens with the logo, the board, duties and notes.", "Use the browser's print dialog, or choose Save as PDF."],
     full: [
-      "Print builds a one-page sheet: logo header, who is on each apparatus, unassigned people, daily and weekly duties and shift notes.",
+      "Print builds a one-page sheet: logo header, who is on each apparatus, unassigned people, a Days Off list (people on this shift marked off on the Roster, shown on today's sheet only), daily and weekly duties and shift notes.",
       "If nothing opens, your browser blocked the pop-up. Allow pop-ups for the site and try again. What prints can be changed under Under the Hood, Logo and printout.",
     ],
   },
@@ -63,6 +63,7 @@ export const SECTIONS = [
     quick: ["Enter what your rotation already is: pick a unit and a station, then pick who sits where on each shift.", "On Today, tap 📋 Fill from rotation to seat that day's entries. Nothing fills by itself.", "Absent or uncertified people are still seated, with a ⚠ so you can fix it. Only the edit passcode can change rotations."],
     full: [
       "This tab is where you type in your rotation. It does not build or calculate one. Pick a unit (1, 2 or 3) and a station. Each row is a shift when that unit is on duty, every third day. Pick a person in each seat for each row, and leave a seat blank if the rotation does not say.",
+      "Rotating crew (above the table) saves typing. Add up to 7 positions, pick the seat each one rides and who rides it on the first shift. Choose which date is shift 1 and how many shifts to build, then tap Build rotation. Every shift after the first, everyone steps down one position, and the last position wraps back to the top. Seats that do not rotate (battalion, truck officer, squad) are simply left out of the list and are never touched. Name each position the same way the seat is named on the Today view. You can still change any single shift in the table afterward. If seats already hold someone different, it asks before replacing them.",
       "Seats at the top of this tab lists every rig at the selected station. + Add a rig adds one. ✎ Edit seats lets you add or remove seats (a rig can have 3, 6, 7 or more), rename them, set the cert a seat needs, and move seats up or down. The table below follows that order. ✕ removes a rig after asking first. It never touches the roster.",
       "A ⚠ in a cell means that person does not hold the cert the seat asks for, or is entered in two seats on the same date. It is only a heads-up. Show 10 more shifts adds rows further ahead, and Show shifts starting lets you jump to any date.",
       "Copy Table and Export CSV give you the table for other programs. Print makes a one-page sheet. Clear this table removes every entry for that station on that unit's shifts.",

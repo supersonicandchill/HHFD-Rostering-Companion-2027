@@ -139,3 +139,31 @@ export function mergeRotations(base, local, server) {
   });
   return { doc: { v: 2, byStation: out }, collided };
 }
+
+// ─── ROTATING CREW GRID ──────────────────────────────────────────────────────
+// rows = [{ slotId, empId }] in riding-position order. The rows hold who rides each position on SHIFT 1.
+// Each following shift everyone steps down one position, and the last position wraps to the top:
+//   shift k, position i  =  the person who rode position (i - k) on shift 1.
+// Fixed seats (battalion, truck officer, squad) are simply not put in the grid. They are never touched.
+export function gridCells(rows, dates) {
+  const R = rows.length, out = [];
+  if (!R) return out;
+  dates.forEach((date, k) => rows.forEach((r, i) => {
+    if (!r.slotId) return;
+    const src = rows[(((i - k) % R) + R) % R];
+    out.push({ date, slotId: r.slotId, empId: src.empId || null });
+  }));
+  return out;
+}
+
+// Writes the generated cells into the doc for one station. A blank position clears that cell.
+// Returns { doc, changed } where changed = number of cells that already held a different person.
+export function applyGrid(doc, stationId, cells) {
+  let d = doc, changed = 0;
+  cells.forEach((c) => {
+    const cur = getEntry(d, stationId, c.date, c.slotId);
+    if (cur && cur !== c.empId) changed++;
+    d = setEntry(d, stationId, c.date, c.slotId, c.empId);
+  });
+  return { doc: d, changed };
+}

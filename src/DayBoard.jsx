@@ -159,7 +159,7 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
     const w=window.open("","_blank");
     if(!w){ alert("Print blocked — please allow popups for this page and try again."); return; }
 
-    const today      = todayStr();
+    const today      = rotationDate || todayStr();   // the date on screen (today, or the date picked on Today / the Planner)
     const dateLong   = fmtDateLong(today);
     const unitLabel  = shiftUD ? shiftUD.label : "";
     const logoSrc    = RULES.print?.logo === false ? null : getLogoSync();
@@ -211,6 +211,20 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
         <div class="bottom-label">Float Bullpen &nbsp;<span class="bottom-count">${availableList.length}</span></div>
         <div class="name-pills">${pills}</div>
       </div>`;
+    }
+
+    // Days off: people on this shift who are marked off on the Roster. The flag has no dates, so it is only
+    // printed for TODAY's sheet (on another date it could be wrong).
+    let daysOffHtml = "";
+    if (today === todayStr() && shiftUnitKey) {
+      const off = roster.filter(e => e.absence && e.unit === shiftUnitKey).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+      if (off.length) {
+        const pills = off.map(e => `<span class="name-pill">${escapeHtml(e.name)} · ${escapeHtml(absenceDef(e.absence)?.label || e.absence)}</span>`).join("");
+        daysOffHtml = `<div class="bottom-section">
+        <div class="bottom-label">Days Off &nbsp;<span class="bottom-count">${off.length}</span></div>
+        <div class="name-pills">${pills}</div>
+      </div>`;
+      }
     }
 
     // Recurring duties
@@ -519,6 +533,7 @@ body{
 ${count > 0 && certSummary ? `<div class="cert-strip">${certSummary}</div>` : ""}
 ${apparatusHtml}
 ${unassignedHtml}
+${daysOffHtml}
 ${notesHtml}
 ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div></div>"}${weeklyHtml || "<div></div>"}</div>` : ""}
 

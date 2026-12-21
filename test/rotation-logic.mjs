@@ -77,4 +77,22 @@ ck(!R.getEntry(cl, "s22", "2026-12-20", "sl_e22o") && R.getEntry(cl, "s22", "202
   ck(G(m5.doc, "s22", "2026-12-20", "sl_e22o") === "a", "I changed it (cleared->a), they left it cleared: my edit is kept");
   ck(R.mergeRotations(null, mine, null).doc.byStation.s22["2026-12-20"].sl_m22a === "m", "no base and an empty server: my copy survives");
 }
+// ── rotating crew grid ──
+{
+  const { gridCells, applyGrid, emptyRotations, getEntry } = await import("../src/lib/rotation.js");
+  const rows = [{ slotId: "D", empId: "A" }, { slotId: "J", empId: "B" }, { slotId: "M", empId: "C" }];
+  const cells = gridCells(rows, ["d1", "d2", "d3", "d4"]);
+  const at = (d, s) => cells.find((c) => c.date === d && c.slotId === s).empId;
+  const ok = (n, v) => { if (!v) { console.log("FAIL", n); fails++; } else console.log("PASS", n); };
+  ok("grid shift1 as typed", at("d1", "D") === "A" && at("d1", "J") === "B" && at("d1", "M") === "C");
+  ok("grid shift2 steps down", at("d2", "D") === "C" && at("d2", "J") === "A" && at("d2", "M") === "B");
+  ok("grid shift3 steps down", at("d3", "D") === "B" && at("d3", "J") === "C" && at("d3", "M") === "A");
+  ok("grid wraps after R shifts", at("d4", "D") === "A" && at("d4", "M") === "C");
+  const r = applyGrid(emptyRotations(), "s22", cells);
+  ok("applyGrid writes", getEntry(r.doc, "s22", "d2", "J") === "A" && r.changed === 0);
+  ok("applyGrid counts overwrites", applyGrid(r.doc, "s22", gridCells([{ slotId: "D", empId: "Z" }], ["d1"])).changed === 1);
+  ok("blank position clears", getEntry(applyGrid(r.doc, "s22", gridCells([{ slotId: "D", empId: "" }], ["d1"])).doc, "s22", "d1", "D") === null);
+}
+
 console.log(fails ? "FAILURES: " + fails : "ALL ROTATION LOGIC CHECKS PASSED"); process.exit(fails ? 1 : 0);
+

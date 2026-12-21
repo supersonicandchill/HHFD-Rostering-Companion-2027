@@ -45,7 +45,7 @@ export function GlobalStyles() {
   return <style dangerouslySetInnerHTML={{ __html: GLOBAL_CSS }} />;
 }
 
-export function Btn({ children, onClick, variant = "secondary", size = "md", disabled = false, style: ex = {}, title }) {
+export function Btn({ children, onClick, variant = "secondary", size = "md", disabled = false, style: ex = {}, title, ...rest }) {
   const V = {
     primary:   { bg: "#2B3A52", text: "#F5F4EF", border: "#2B3A52", shadow: "0 1px 2px #2B3A5240" },
     secondary: { bg: "#FFFFFF", text: "#2B3A52", border: "#BDB8A5", shadow: "0 1px 2px #1A1A2E14" },
@@ -57,7 +57,7 @@ export function Btn({ children, onClick, variant = "secondary", size = "md", dis
   const pad = size === "sm" ? "6px 11px" : size === "lg" ? "12px 24px" : "9px 16px";
   const fs = size === "sm" ? 12 : size === "lg" ? 15 : 13;
   return (
-    <button onClick={onClick} disabled={disabled} title={title}
+    <button onClick={onClick} disabled={disabled} title={title} {...Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith("data-")))}
       style={{ background: v.bg, color: v.text, border: `1px solid ${v.border}`, borderRadius: 8,
         padding: pad, fontSize: fs, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer",
         display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", flexShrink: 0,

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { unitDef, UNIT_DEFS, todayStr, getShiftUnit, fmtDateShort, escapeHtml, sortRoster, meetsReq, certDef } from "./lib/core.js";
 import { getLogoSync } from "./lib/logo.js";
-import { setEntry, getEntry, clearStation, unitShiftDates, duplicatesOnDate } from "./lib/rotation.js";
+import { setEntry, getEntry, clearStation, unitShiftDates, duplicatesOnDate, gridCells, applyGrid } from "./lib/rotation.js";
 import { C, Btn, base, SectionTitle, Confirm } from "./ui.jsx";
 import { UnitModal } from "./Apparatus.jsx";
 import { uid } from "./lib/core.js";
@@ -44,6 +44,10 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
   const [from, setFrom] = useState(todayStr());
   const [count, setCount] = useState(10);
   const [clearConf, setClearConf] = useState(false);
+  const [gridRows, setGridRows] = useState([]);
+  const [gridStart, setGridStart] = useState("");
+  const [gridN, setGridN] = useState(26);
+  const [gridConf, setGridConf] = useState(null);
   const [editUnit, setEditUnit] = useState(null);
   const [delUnit, setDelUnit] = useState(null);
   const [msg, setMsg] = useState("");
@@ -85,6 +89,23 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
   };
   const filledCount = dates.reduce((n, d) => n + seats.filter((s) => getEntry(rotations, station.id, d, s.id)).length, 0);
 
+  const gridKey = `hhfd_ui_grid_${station?.id}_${unit}`;
+  const loadGrid = () => { try { const g = JSON.parse(localStorage.getItem(gridKey) || "null"); return g && Array.isArray(g.rows) ? g.rows : []; } catch { return []; } };
+  const rowsNow = gridRows.length ? gridRows : loadGrid();
+  const saveRows = (rows) => { setGridRows(rows); try { localStorage.setItem(gridKey, JSON.stringify({ rows })); } catch { /* per-device convenience only */ } };
+  const setRow = (i, patch) => saveRows(rowsNow.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const startDates = unitShiftDates(anchor, unit, from || todayStr(), 8);
+  const startDate = gridStart && startDates.includes(gridStart) ? gridStart : startDates[0];
+  const buildCells = () => gridCells(rowsNow.filter((r) => r.slotId), unitShiftDates(anchor, unit, startDate, gridN));
+  const runGrid = (cells) => { const r = applyGrid(rotations, station.id, cells); setRotations(r.doc); setGridConf(null); flash(`Built ${gridN} shifts of rotation`); };
+  const tryGrid = () => {
+    const cells = buildCells();
+    const used = rowsNow.filter((r) => r.slotId).map((r) => r.slotId);
+    if (new Set(used).size !== used.length) { flash("Each position needs its own seat"); return; }
+    const changed = applyGrid(rotations, station.id, cells).changed;
+    if (changed) setGridConf({ cells, changed }); else runGrid(cells);
+  };
+
   return (
     <div style={{ padding: 14, maxWidth: 1100 }}>
       <SectionTitle sub="Type in who sits where on each shift. This is a planning reference, not the real schedule. Nothing here changes a day board until you tap Fill from rotation on Today.">
@@ -122,6 +143,46 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
         </div>
       </div>
 
+
+      {station && (
+        <div style={{ ...base.card, marginBottom: 14 }} data-grid-panel="1">
+          <div style={{ fontSize: 14, fontWeight: 900, color: C.navy, marginBottom: 4 }}>Rotating crew at {station.label} · {ud?.label}</div>
+          <div style={{ fontSize: 12, color: C.textSub, lineHeight: 1.5, marginBottom: 8 }}>List the riding positions and who rides each one on the first shift. Every shift after that, everyone steps down one position, and the last position wraps back to the top. Seats that do not rotate (battalion, truck officer, squad) are left out and are never touched. Up to 7 positions.</div>
+          <div data-grid-flag="1" style={{ background: C.amberDim, color: C.amber, border: `1px solid ${C.amberBorder}`, borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, marginBottom: 10 }}>Name each position exactly as the seat is named on the Today view, so everyone reads the same words. Picking a seat fills the name in for you.</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 8 }}>
+            {rowsNow.map((r, i) => (
+              <div key={i} data-grid-row={i} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                <span style={{ width: 18, fontSize: 12, fontWeight: 800, color: C.textSub }}>{i + 1}</span>
+                <input data-grid-label style={{ ...base.input, width: 150 }} value={r.label || ""} maxLength={40} placeholder="Position name" disabled={readOnly} onChange={(e) => setRow(i, { label: e.target.value })} aria-label={`Position ${i + 1} name`} />
+                <select data-grid-seat style={{ ...sel, minWidth: 170 }} value={r.slotId || ""} disabled={readOnly} aria-label={`Position ${i + 1} seat`}
+                  onChange={(e) => { const sl = seats.find((x) => x.id === e.target.value); setRow(i, { slotId: e.target.value, label: r.label || sl?.label || "" }); }}>
+                  <option value="">Seat…</option>
+                  {seats.map((sl) => <option key={sl.id} value={sl.id}>{sl.header}</option>)}
+                </select>
+                <select data-grid-person style={sel} value={r.empId || ""} disabled={readOnly} aria-label={`Position ${i + 1} person on shift 1`} onChange={(e) => setRow(i, { empId: e.target.value })}>
+                  <option value="">Shift 1 person…</option>
+                  {mine.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                  {others.length > 0 && <optgroup label="Other units">{others.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>}
+                </select>
+                <Btn variant="danger" size="sm" disabled={readOnly} onClick={() => saveRows(rowsNow.filter((_, k) => k !== i))}>✕</Btn>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <Btn variant="secondary" size="sm" data-grid-add disabled={readOnly || rowsNow.length >= 7} onClick={() => saveRows([...rowsNow, { label: "", slotId: "", empId: "" }])}>+ Add a position</Btn>
+            <div><label style={base.lbl}>Shift 1 is</label>
+              <select data-grid-start style={{ ...base.input, width: 150 }} value={startDate || ""} onChange={(e) => setGridStart(e.target.value)} aria-label="Shift 1 date">
+                {startDates.map((d) => <option key={d} value={d}>{fmtDateShort(d)}</option>)}
+              </select></div>
+            <div><label style={base.lbl}>Build</label>
+              <select data-grid-n style={{ ...base.input, width: 130 }} value={gridN} onChange={(e) => setGridN(Number(e.target.value))} aria-label="How many shifts to build">
+                {[13, 26, 52].map((n) => <option key={n} value={n}>{n} shifts</option>)}
+              </select></div>
+            <Btn data-grid-build disabled={readOnly || !rowsNow.some((r) => r.slotId && r.empId)} onClick={tryGrid}>Build rotation</Btn>
+          </div>
+          <div style={{ fontSize: 11, color: C.textSub, marginTop: 6 }}>This writes the shifts into the table below. You can still change any single shift by hand afterward. Build again later to extend it.</div>
+        </div>
+      )}
 
       {station && setStations && (
         <div style={{ ...base.card, marginBottom: 14 }} data-seat-editor="1">
@@ -202,6 +263,7 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
         onSave={(stId, unit) => { setStations(stations.map((s) => s.id !== stId ? s : { ...s, units: s.units.find((x) => x.id === unit.id) ? s.units.map((x) => x.id === unit.id ? unit : x) : [...s.units, unit] })); setEditUnit(null); }} />}
       {delUnit && <Confirm msg={`Remove "${delUnit.label}" and its seats from the apparatus list? People already entered for its seats stay in the file but are no longer shown. This does not touch the roster.`} yesLabel="Remove"
         onYes={() => { setStations(stations.map((s) => s.id !== delUnit.stId ? s : { ...s, units: s.units.filter((x) => x.id !== delUnit.unitId) })); setDelUnit(null); }} onNo={() => setDelUnit(null)} />}
+      {gridConf && <Confirm msg={`${gridConf.changed} seat(s) already hold a different person on those dates. Replace them with the rotation?`} onYes={() => runGrid(gridConf.cells)} onNo={() => setGridConf(null)} />}
       {clearConf && <Confirm msg={`Clear every entry for ${station.label} on ${ud.label}'s shifts, including dates not shown on screen? Other stations and units are not touched.`} yesLabel="Clear"
         onYes={() => { setRotations(clearStation(rotations, station.id, anchor, unit)); setClearConf(false); }} onNo={() => setClearConf(false)} />}
     </div>
