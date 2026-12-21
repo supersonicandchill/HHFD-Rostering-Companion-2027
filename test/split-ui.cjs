@@ -148,13 +148,44 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   await page.evaluate(() => { const rows = [...document.querySelectorAll("[data-seat-row]")]; [...rows[6].querySelectorAll("button")].find((b) => b.innerText.trim() === "✕").click(); }); await sleep(100);
   await clickText("^Save$"); await sleep(300);
   ok((await seatsOf()).length === 14, "removed one seat: 6 seats on that rig (14 columns)");
-  // remove the rig (confirm)
-  await page.evaluate(() => { const row = [...document.querySelectorAll("[data-rig-row]")].find((r) => /Rescue 22/.test(r.innerText)); [...row.querySelectorAll("button")].find((b) => b.innerText.trim() === "✕").click(); }); await sleep(200);
-  ok(/Remove "Rescue 22"/.test(await text()), "removing a rig asks first");
-  await clickText("^Remove$"); await sleep(300);
-  ok((await seatsOf()).length === 8, "rig removed: back to 8 seats");
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).flatMap((s) => s.units.map((u) => u.label)));
-  ok(!saved.includes("Rescue 22") && saved.includes("Engine 22"), "saved stations match: " + saved.join(", "));
+  // the Rotations tab no longer has a button that removes a rig
+  ok(await page.evaluate(() => ![...document.querySelectorAll("[data-rig-row] button")].some((b) => b.innerText.trim() === "✕")), "no remove button on the Rotations tab's rig list");
+  // remove the rig on the Apparatus tab (it asks first, and it is kept so it can be restored)
+  await page.evaluate(() => [...document.querySelectorAll("nav.hdr-nav button")].find((x) => /Apparatus/.test(x.innerText)).click()); await sleep(300);
+  await page.evaluate(() => { const card = document.querySelector('[data-rig-card="Rescue 22"]'); [...card.querySelectorAll("button")].find((b) => b.innerText.trim() === "✕").click(); }); await sleep(200);
+  ok(/Recently removed/.test(await text()) && /type rescue 22 to confirm/i.test(await text()), "removing a rig asks you to type its name and says it is kept");
+  ok(await page.evaluate(() => document.querySelector("[data-type-confirm-yes]").disabled), "Remove is off until the name is typed");
+  await page.type("[data-type-confirm]", "Rescue 2"); await sleep(100);
+  ok(await page.evaluate(() => document.querySelector("[data-type-confirm-yes]").disabled), "a partly typed name does not turn Remove on");
+  await page.type("[data-type-confirm]", "2"); await sleep(100);
+  ok(await page.evaluate(() => !document.querySelector("[data-type-confirm-yes]").disabled), "the full name turns Remove on");
+  await page.evaluate(() => document.querySelector("[data-type-confirm-yes]").click()); await sleep(300);
+  ok(await page.evaluate(() => !!document.querySelector("[data-removed-row]")), "rig appears under Recently removed");
+  let saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).flatMap((s) => s.units.map((u) => u.label)));
+  ok(!saved.includes("Rescue 22") && saved.includes("Engine 22"), "rig gone from stations: " + saved.join(", "));
+  await page.evaluate(() => document.querySelector("[data-restore]").click()); await sleep(300);
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).flatMap((s) => s.units.map((u) => u.label)));
+  ok(saved.includes("Rescue 22"), "Restore puts the rig back");
+  const seatCount = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).flatMap((s) => s.units).find((u) => u.label === "Rescue 22").slots.length);
+  ok(seatCount === 6, "restored with the same 6 seats");
+  ok(await page.evaluate(() => !document.querySelector("[data-removed-row]")), "restored item leaves the Recently removed list");
+  // removing a whole station keeps it too
+  await page.evaluate(() => { const card = document.querySelector('[data-station-card="Station 25"]'); [...card.querySelectorAll("button")].find((b) => b.innerText.trim() === "✕" && !b.closest("[data-rig-card]")).click(); }); await sleep(200);
+  await page.type("[data-type-confirm]", "Station 25"); await sleep(100);
+  await page.evaluate(() => document.querySelector("[data-type-confirm-yes]").click()); await sleep(300);
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).every((s) => s.label !== "Station 25")), "station removed");
+  await page.evaluate(() => document.querySelector("[data-restore]").click()); await sleep(300);
+  ok(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("hhfd_v3_stations")).find((x) => x.label === "Station 25"); return !!s && s.units.length === 2; }), "station restored with its rigs");
+
+  // a station that lost every rig can get its rigs back in one tap
+  await page.evaluate(() => { const st = JSON.parse(localStorage.getItem("hhfd_v3_stations")); st.find((x) => x.id === "s22").units = []; localStorage.setItem("hhfd_v3_stations", JSON.stringify(st)); });
+  await page.reload({ waitUntil: "networkidle0" }); await sleep(300);
+  await page.evaluate(() => [...document.querySelectorAll("nav.hdr-nav button")].find((x) => /Apparatus/.test(x.innerText)).click()); await sleep(300);
+  ok(await page.evaluate(() => !!document.querySelector("[data-restore-rigs=s22]")), "empty Station 22 shows a Restore its rigs button");
+  await page.evaluate(() => document.querySelector("[data-restore-rigs=s22]").click()); await sleep(300);
+  const rigs = await page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).find((x) => x.id === "s22").units.map((u) => u.label + ":" + u.slots.map((q) => q.label).join("/")));
+  ok(rigs.join(" | ") === "Medic 22:Medic A (Paramedic)/Medic B (EMT) | Engine 22:Drive/Jump | Squad 22:Paramedic A/Paramedic B", "Station 22 restored as it was: " + rigs.join(" | "));
+  ok(await page.evaluate(() => !document.querySelector("[data-restore-rigs=s22]")), "button goes away once it has rigs");
 
   ok(errs.length === 0, "no console errors or dialogs" + (errs.length ? ": " + errs.join(" || ") : ""));
   await b.close(); console.log(bad ? `\n${bad} FAILED` : "\nALL PASSED"); process.exit(bad ? 1 : 0);

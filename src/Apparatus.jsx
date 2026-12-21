@@ -1,18 +1,26 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import * as K from "./lib/core.js";
 import { CERT_DEFS, UNIT_DEFS, RANKS, RULES, ABSENCE_DEFS, unitDef, absenceDef, certDef, meetsReq, uid, todayStr, daysBetween, getShiftUnit, getMonthShifts, fmtDateLong, fmtDateShort, emptyDay, escapeHtml, buildSlotMeta, emptyCerts, withRankCerts, assignDisplayNames, sortRoster } from "./lib/core.js";
+import { getRemoved, pushRemoved, dropRemoved } from "./lib/trash.js";
+import { standardRigs } from "./lib/restoreRigs.js";
 import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, Confirm, FilterPill, NotesPanel, RecurringDutiesPanel } from "./ui.jsx";
 
 function StationsTab({ stations, setStations }) {
   const [editSt,   setEditSt]   = useState(null);
   const [editUnit, setEditUnit] = useState(null);
   const [confirm,  setConfirm]  = useState(null);
+  const [removed,  setRemoved]  = useState(getRemoved);
+  const [note,     setNote]     = useState("");
 
   function saveSt(st) {
     const next=stations.find(s=>s.id===st.id)?stations.map(s=>s.id===st.id?st:s):[...stations,st];
     setStations(next); setEditSt(null);
   }
-  function delSt(id) { setStations(stations.filter(s=>s.id!==id)); setConfirm(null); }
+  function delSt(id) {
+    const st=stations.find(s=>s.id===id);
+    if(st) setRemoved(pushRemoved({kind:"station",station:st}));
+    setStations(stations.filter(s=>s.id!==id)); setConfirm(null);
+  }
   function saveUnit(stId,unit) {
     const next=stations.map(s=>{
       if(s.id!==stId) return s;
@@ -21,8 +29,24 @@ function StationsTab({ stations, setStations }) {
     setStations(next); setEditUnit(null);
   }
   function delUnit(stId,uid2) {
+    const st=stations.find(s=>s.id===stId), un=st?.units.find(u=>u.id===uid2);
+    if(st&&un) setRemoved(pushRemoved({kind:"unit",stId,stLabel:st.label,unit:un}));
     setStations(stations.map(s=>s.id!==stId?s:{...s,units:s.units.filter(u=>u.id!==uid2)}));
     setConfirm(null);
+  }
+
+  // Put a removed rig or station back exactly as it was (same seats, same ids, so old day boards and rotation entries line up again).
+  function restore(r) {
+    if(r.kind==="station") {
+      if(!stations.find(s=>s.id===r.station.id)) setStations([...stations,r.station]);
+      setNote(`Restored ${r.station.label}.`);
+    } else {
+      const st=stations.find(s=>s.id===r.stId);
+      if(!st) { setNote(`Restore ${r.stLabel} first (it was removed too), then restore ${r.unit.label}.`); return; }
+      if(!st.units.find(u=>u.id===r.unit.id)) setStations(stations.map(s=>s.id!==r.stId?s:{...s,units:[...s.units,r.unit]}));
+      setNote(`Restored ${r.unit.label} to ${st.label}.`);
+    }
+    setRemoved(dropRemoved(r.at));
   }
 
   return (
@@ -32,7 +56,7 @@ function StationsTab({ stations, setStations }) {
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:14}}>
         {stations.map(st=>(
-          <div key={st.id} style={{...base.card,borderColor:st.color+"60"}}>
+          <div key={st.id} data-station-card={st.label} style={{...base.card,borderColor:st.color+"60"}}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
               <div style={{width:4,height:22,borderRadius:2,background:st.color,flexShrink:0}}/>
               <span style={{fontWeight:800,fontSize:15,flex:1}}>{st.label}</span>
@@ -41,7 +65,7 @@ function StationsTab({ stations, setStations }) {
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(230px,1fr))",gap:8}}>
               {st.units.map(unit=>(
-                <div key={unit.id} style={{background:C.bg1,border:`1px solid ${C.border}`,borderRadius:8,padding:10}}>
+                <div key={unit.id} data-rig-card={unit.label} style={{background:C.bg1,border:`1px solid ${C.border}`,borderRadius:8,padding:10}}>
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
                     <span style={{fontWeight:700,fontSize:12}}>{unit.label}</span>
                     <div style={{display:"flex",gap:5}}>
@@ -61,17 +85,50 @@ function StationsTab({ stations, setStations }) {
                 </div>
               ))}
             </div>
-            <div style={{marginTop:10}}>
+            <div style={{marginTop:10,display:"flex",gap:8,flexWrap:"wrap"}}>
+              {!st.units.length&&standardRigs(st.id)&&<Btn data-restore-rigs={st.id} onClick={()=>{ setStations(stations.map(x=>x.id!==st.id?x:{...x,units:standardRigs(st.id)})); setNote(`Restored the rigs at ${st.label}.`); }} variant="primary" size="sm">Restore {st.label}'s rigs</Btn>}
               <Btn onClick={()=>setEditUnit({stId:st.id,unit:{id:uid(),label:"",minSlots:1,slots:[]}})} variant="secondary" size="sm">+ Add Apparatus</Btn>
             </div>
           </div>
         ))}
       </div>
+      <div data-removed-box="1" style={{...base.card,marginTop:14}}>
+        <div style={{fontSize:14,fontWeight:900,color:C.navy,marginBottom:4}}>Recently removed</div>
+        <div style={{fontSize:12,color:C.textSub,marginBottom:8,lineHeight:1.5}}>Rigs and stations you remove are kept here on this device so you can put them back. Restoring brings back the same seats.</div>
+        {note&&<div data-removed-note="1" style={{fontSize:12,fontWeight:800,color:C.teal,marginBottom:6}}>{note}</div>}
+        {!removed.length&&<div style={{fontSize:13,color:C.textSub}}>Nothing removed.</div>}
+        <div style={{display:"flex",flexDirection:"column",gap:6}}>
+          {removed.map(r=>(
+            <div key={r.at} data-removed-row={r.at} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",background:C.bg1,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 10px"}}>
+              <span style={{fontWeight:800,fontSize:13,minWidth:120}}>{r.kind==="station"?r.station.label:r.unit.label}</span>
+              <span style={{flex:1,fontSize:12,color:C.textSub}}>{r.kind==="station"?`Station with ${r.station.units.length} rig${r.station.units.length===1?"":"s"}`:`Rig at ${r.stLabel}, ${r.unit.slots.length} seat${r.unit.slots.length===1?"":"s"}`} · removed {new Date(r.at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</span>
+              <Btn data-restore={r.at} onClick={()=>restore(r)} variant="secondary" size="sm">Restore</Btn>
+            </div>
+          ))}
+        </div>
+      </div>
       {editSt&&<StModal st={editSt} onSave={saveSt} onClose={()=>setEditSt(null)}/>}
       {editUnit&&<UnitModal stId={editUnit.stId} unit={editUnit.unit} onSave={saveUnit} onClose={()=>setEditUnit(null)}/>}
-      {confirm?.type==="station"&&<Confirm msg={`Delete "${confirm.label}" and all its apparatus?`} onYes={()=>delSt(confirm.id)} onNo={()=>setConfirm(null)}/>}
-      {confirm?.type==="unit"&&<Confirm msg={`Delete "${confirm.label}"?`} onYes={()=>delUnit(confirm.stId,confirm.unitId)} onNo={()=>setConfirm(null)}/>}
+      {confirm?.type==="station"&&<TypeConfirm label={confirm.label} what={`the station and all its apparatus`} onYes={()=>delSt(confirm.id)} onNo={()=>setConfirm(null)}/>}
+      {confirm?.type==="unit"&&<TypeConfirm label={confirm.label} what={`the rig and its seats`} onYes={()=>delUnit(confirm.stId,confirm.unitId)} onNo={()=>setConfirm(null)}/>}
     </div>
+  );
+}
+
+// Removing apparatus is rare and a mis-tap is costly, so the person has to type the name before Remove turns on.
+function TypeConfirm({ label, what, onYes, onNo }) {
+  const [typed,setTyped]=useState("");
+  const ok=typed.trim().toLowerCase()===String(label).trim().toLowerCase();
+  return (
+    <Modal title="Remove apparatus" onClose={onNo} width={400}>
+      <p style={{margin:"0 0 10px",color:C.textSub,lineHeight:1.6,fontSize:14}}>This removes {what}. Day boards and rotations that use it will no longer show it. It is kept under <b>Recently removed</b> at the bottom of this tab, where you can restore it.</p>
+      <label style={base.lbl}>Type <b>{label}</b> to confirm</label>
+      <input data-type-confirm style={{...base.input,marginBottom:16}} value={typed} onChange={e=>setTyped(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={`Type ${label} to confirm`}/>
+      <div style={{display:"flex",gap:10,justifyContent:"flex-end"}}>
+        <Btn onClick={onNo} variant="ghost">Cancel</Btn>
+        <Btn data-type-confirm-yes onClick={onYes} variant="danger" disabled={!ok}>Remove</Btn>
+      </div>
+    </Modal>
   );
 }
 

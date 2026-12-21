@@ -51,7 +51,6 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
   const [gridN, setGridN] = useState(26);
   const [gridConf, setGridConf] = useState(null);
   const [editUnit, setEditUnit] = useState(null);
-  const [delUnit, setDelUnit] = useState(null);
   const [msg, setMsg] = useState("");
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(""), 2500); };
 
@@ -254,15 +253,14 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
             {seatsOpen && <Btn onClick={() => setEditUnit({ stId: station.id, unit: { id: uid(), label: "", minSlots: 1, slots: [] } })} disabled={readOnly} variant="secondary" size="sm">+ Add a rig</Btn>}
           </div>
           {seatsOpen && (<>
-          <div style={{ fontSize: 12, color: C.textSub, marginBottom: 8, lineHeight: 1.5 }}>Each rig can have any number of seats. Edit a rig to add or remove seats, rename them, set the cert a seat needs, or change the order. The table below follows this order.</div>
+          <div style={{ fontSize: 12, color: C.textSub, marginBottom: 8, lineHeight: 1.5 }}>Each rig can have any number of seats. To remove a rig, use the Apparatus tab, which keeps it under Recently removed. Edit a rig to add or remove seats, rename them, set the cert a seat needs, or change the order. The table below follows this order.</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {station.units.map((u) => (
               <div key={u.id} data-rig-row={u.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "7px 10px" }}>
                 <span style={{ fontWeight: 800, fontSize: 13, color: C.text, minWidth: 110 }}>{u.label}</span>
                 <span style={{ flex: 1, fontSize: 12, color: C.textSub }}>{u.slots.length} seat{u.slots.length === 1 ? "" : "s"}: {u.slots.map((sl) => sl.label || "(no name)").join(", ") || "none yet"}</span>
                 <Btn onClick={() => setEditUnit({ stId: station.id, unit: { ...u, slots: u.slots.map((sl) => ({ ...sl })) } })} disabled={readOnly} variant="secondary" size="sm">✎ Edit seats</Btn>
-                <Btn onClick={() => setDelUnit({ stId: station.id, unitId: u.id, label: u.label })} disabled={readOnly} variant="danger" size="sm">✕</Btn>
-              </div>
+                              </div>
             ))}
           </div>
           </>)}
@@ -326,8 +324,6 @@ export function RotationsTab({ roster, stations, rotations, setRotations, anchor
 
       {editUnit && <UnitModal stId={editUnit.stId} unit={editUnit.unit} onClose={() => setEditUnit(null)}
         onSave={(stId, unit) => { setStations(stations.map((s) => s.id !== stId ? s : { ...s, units: s.units.find((x) => x.id === unit.id) ? s.units.map((x) => x.id === unit.id ? unit : x) : [...s.units, unit] })); setEditUnit(null); }} />}
-      {delUnit && <Confirm msg={`Remove "${delUnit.label}" and its seats from the apparatus list? People already entered for its seats stay in the file but are no longer shown. This does not touch the roster.`} yesLabel="Remove"
-        onYes={() => { setStations(stations.map((s) => s.id !== delUnit.stId ? s : { ...s, units: s.units.filter((x) => x.id !== delUnit.unitId) })); setDelUnit(null); }} onNo={() => setDelUnit(null)} />}
       {gridConf && <Confirm msg={`${gridConf.changed} seat(s) already hold a different person on those dates. Replace them with the rotation?`} onYes={() => runGrid(gridConf.cells)} onNo={() => setGridConf(null)} />}
       {clearConf && <Confirm msg={`Clear every entry for ${station.label} on ${ud.label}'s shifts, including dates not shown on screen? Other stations and units are not touched.`} yesLabel="Clear"
         onYes={() => { setRotations(clearStation(rotations, station.id, anchor, unit)); setClearConf(false); }} onNo={() => setClearConf(false)} />}
