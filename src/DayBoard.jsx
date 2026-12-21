@@ -164,13 +164,8 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
     const unitLabel  = shiftUD ? shiftUD.label : "";
     const logoSrc    = RULES.print?.logo === false ? null : getLogoSync();
     const logoHtml   = logoSrc ? `<img src="${logoSrc}" alt="" style="height:38px;width:38px;object-fit:contain"/>` : "";
+    const ud0 = shiftUD || { color:"#1D4ED8", bg:"#E8EEFB", text:"#1E3A8A" };
     const generated  = new Date().toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
-
-    // Cert summary for header strip
-    const certSummary = RULES.print?.certStrip === false ? "" : CERT_DEFS.map(cd => {
-      const n = onDutyList.filter(e=>e.certs[cd.key]).length;
-      return n > 0 ? `<span class="cert-pip"><span class="cert-count">${n}</span> ${cd.label}</span>` : "";
-    }).join("");
 
     // Apparatus sections — each station is a row of unit cards
     let apparatusHtml = "";
@@ -273,244 +268,56 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
 <title>HHFD Staffing · ${escapeHtml(dateLong)}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-body{
-  font-family:Arial,Helvetica,sans-serif;
-  font-size:9.5px;
-  color:#111827;
-  background:#fff;
-  padding:10px 14px 32px;
-  line-height:1.3;
-  -webkit-print-color-adjust:exact;
-  print-color-adjust:exact;
-}
-
-/* ── PAGE HEADER ── */
-.page-header{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  margin-bottom:7px;
-  gap:12px;
-  border-bottom:2px solid #111827;
-  padding-bottom:6px;
-}
-.dept{
-  font-size:16px;
-  font-weight:900;
-  letter-spacing:2px;
-  color:#111827;
-  text-transform:uppercase;
-  line-height:1.1;
-}
-.doc-sub{
-  font-size:8px;
-  font-weight:600;
-  color:#9ca3af;
-  letter-spacing:2px;
-  text-transform:uppercase;
-  margin-top:2px;
-}
-.hdr-right{
-  text-align:right;
-  display:flex;
-  flex-direction:column;
-  gap:2px;
-}
-.hdr-date{ font-size:10px; font-weight:700; color:#111827; }
-.hdr-unit{ font-size:9px; font-weight:600; color:#6b7280; }
-.hdr-count{
-  display:inline-block;
-  background:#111827;
-  color:#fff;
-  font-size:8.5px;
-  font-weight:800;
-  letter-spacing:.5px;
-  padding:1px 8px;
-  border-radius:20px;
-  align-self:flex-end;
-}
-
-/* ── CERT STRIP ── */
-.cert-strip{
-  display:flex;
-  gap:5px;
-  flex-wrap:wrap;
-  align-items:center;
-  background:#f8f9fb;
-  border:1px solid #e5e7eb;
-  border-radius:4px;
-  padding:3px 8px;
-  margin-bottom:7px;
-}
-.cert-pip{
-  font-size:8.5px;
-  font-weight:600;
-  color:#374151;
-  display:flex;
-  align-items:center;
-  gap:3px;
-}
-.cert-pip+.cert-pip::before{
-  content:"";
-  display:inline-block;
-  width:1px;height:9px;
-  background:#d1d5db;
-  margin-right:5px;
-}
-.cert-count{ font-weight:800; color:#111827; }
-
-/* ── STATION BLOCKS ── */
-.station-block{ margin-bottom:7px; }
-.station-rule{
-  display:flex;
-  align-items:center;
-  gap:6px;
-  margin-bottom:4px;
-}
-.station-name{
-  font-size:8px;
-  font-weight:800;
-  text-transform:uppercase;
-  letter-spacing:1.5px;
-  color:#6b7280;
-  white-space:nowrap;
-}
-.station-rule::after{
-  content:"";
-  flex:1;
-  height:1px;
-  background:#e5e7eb;
-}
-.unit-grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill, minmax(130px,1fr));
-  gap:4px;
-}
-.unit-card{
-  border-radius:4px;
-  overflow:hidden;
-  border:1px solid #e5e7eb;
-}
-.unit-card.ok{ border-color:#a7f3d0; }
-.unit-hdr{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  padding:2px 6px;
-  background:#f3f4f6;
-  border-bottom:1px solid #e5e7eb;
-}
-.unit-card.ok .unit-hdr{ background:#ecfdf5; border-bottom-color:#a7f3d0; }
-.unit-name{ font-size:8.5px; font-weight:700; color:#111827; }
-.unit-pill{ font-size:7px; font-weight:800; padding:1px 4px; border-radius:6px; }
-.pill-ok{ background:#d1fae5; color:#065f46; }
-.pill-open{ background:#f3f4f6; color:#9ca3af; }
+html,body{ background:#fff; }
+body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-height:100vh; display:flex; flex-direction:column; }
+.page-header{ display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2.5px solid ${ud0.color}; padding-bottom:6px; margin-bottom:8px; }
+.dept{ font-size:17px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; }
+.doc-sub{ font-size:10px; letter-spacing:2px; text-transform:uppercase; color:#555; margin-top:2px; }
+.hdr-right{ text-align:right; }
+.hdr-date{ font-size:14px; font-weight:800; }
+.hdr-unit{ display:inline-block; margin-top:2px; font-size:10px; font-weight:800; color:#fff; background:${ud0.color}; padding:1px 8px; border-radius:9px; }
+.hdr-count{ font-size:10px; color:#444; margin-top:2px; }
+.station-block{ margin-bottom:7px; break-inside:avoid; }
+.station-rule{ border-bottom:1.5px solid #999; margin-bottom:4px; }
+.station-name{ font-size:11px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#222; }
+.unit-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.unit-card{ border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; break-inside:avoid; }
+.unit-card.open{ border-style:dashed; }
+.unit-hdr{ display:flex; justify-content:space-between; align-items:center; background:${ud0.bg}; border-bottom:1.5px solid ${ud0.color}; padding:3px 7px; }
+.unit-name{ font-size:11px; font-weight:800; color:${ud0.text}; }
+.unit-pill{ font-size:9px; font-weight:800; color:${ud0.text}; }
 .unit-card table{ width:100%; border-collapse:collapse; }
-.unit-card tr.filled:not(:last-child) td{ border-bottom:1px solid #f9fafb; }
-.unit-card tr.open-row:not(:last-child) td{ border-bottom:1px dotted #f3f4f6; }
-.unit-card td{ padding:2px 6px; vertical-align:middle; }
-.pos-label{ font-size:8px; color:#9ca3af; font-weight:500; width:40%; }
-.pos-name{ font-size:8.5px; font-weight:600; color:#111827; }
-.dash{ color:#d1d5db; font-weight:400; }
-
-/* ── UNASSIGNED ── */
-.bottom-section{ margin-top:6px; padding-top:5px; border-top:1px solid #e5e7eb; }
-.bottom-label{
-  font-size:8px; font-weight:800; text-transform:uppercase;
-  letter-spacing:1.2px; color:#9ca3af; margin-bottom:4px;
-  display:flex; align-items:center; gap:5px;
-}
-.bottom-count{
-  background:#e5e7eb; color:#374151;
-  font-size:8px; font-weight:700;
-  padding:0 4px; border-radius:6px; letter-spacing:0;
-}
-.name-pills{ display:flex; flex-wrap:wrap; gap:3px; }
-.name-pill{
-  font-size:8.5px; font-weight:500; color:#374151;
-  background:#f3f4f6; border:1px solid #e5e7eb;
-  border-radius:3px; padding:0 5px; line-height:1.6;
-}
-
-/* ── NOTES ── */
-.notes-body{
-  font-size:9px; color:#374151; line-height:1.6;
-  white-space:pre-wrap; padding:4px 8px;
-  background:#f9fafb;
-  border-left:2px solid #374151;
-  border-radius:0 3px 3px 0;
-}
-
-/* ── DUTIES + WEEKLY — bottom 2-col strip ── */
-.duties-strip{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:6px;
-  margin-top:7px;
-  padding-top:6px;
-  border-top:1px solid #e5e7eb;
-}
-.duties-label{
-  font-size:8px; font-weight:800; text-transform:uppercase;
-  letter-spacing:1.2px; color:#9ca3af; margin-bottom:4px;
-}
-.duties-block{
-  padding:5px 7px;
-  background:#fffbeb;
-  border:1px solid #fde68a;
-  border-radius:4px;
-}
-.duty-row{
-  display:flex; align-items:baseline; gap:6px;
-  width:100%; padding:1px 0; font-size:8.5px;
-}
-.duty-row:not(:last-child){ border-bottom:1px solid #fef3c7; padding-bottom:2px; margin-bottom:2px; }
-.duty-title{ font-weight:700; color:#92400e; }
-.duty-assign{ font-weight:400; color:#78350f; }
-
-.weekly-block{
-  padding:5px 7px;
-  background:#f0f9ff;
-  border:1px solid #bae6fd;
-  border-radius:4px;
-}
-.wd-grid{
-  display:grid;
-  grid-template-columns:repeat(7,1fr);
-  gap:2px;
-}
-.wd-cell{
-  text-align:center;
-  padding:2px 1px;
-  border-radius:3px;
-  background:#f8fafc;
-  border:1px solid #e2e8f0;
-}
-.wd-today{
-  background:#0ea5e9;
-  border-color:#0284c7;
-}
-.wd-today .wd-dow{ color:#fff; }
-.wd-today .wd-val{ color:#fff; font-weight:800; }
-.wd-dow{ font-size:7px; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; }
-.wd-val{ font-size:8px; font-weight:600; color:#111827; margin-top:1px; min-height:10px; word-break:break-word; }
-.wd-empty{ color:#d1d5db; }
-
-/* ── FOOTER ── */
-.page-footer{
-  position:fixed;
-  bottom:8px; left:14px; right:14px;
-  display:flex; justify-content:space-between;
-  font-size:7.5px; color:#d1d5db;
-  border-top:1px solid #f3f4f6;
-  padding-top:3px;
-}
-
-@media print{
-  body{ padding:6px 10px 28px; }
-  @page{ margin:6mm 8mm; size:letter portrait; }
-  .page-footer{ position:fixed; }
-}
+.unit-card td{ padding:3px 7px; font-size:11px; vertical-align:middle; border-bottom:1px solid #ddd; }
+.unit-card tr:last-child td{ border-bottom:none; }
+.pos-label{ width:42%; color:#555; font-size:9.5px; }
+.pos-name{ font-weight:700; }
+.dash{ color:#bbb; font-weight:400; }
+.bottom-section{ margin-top:6px; padding-top:5px; border-top:1px solid #bbb; break-inside:avoid; }
+.bottom-label{ font-size:10px; font-weight:800; letter-spacing:1.3px; text-transform:uppercase; color:#222; margin-bottom:3px; }
+.bottom-count{ font-weight:600; color:#666; }
+.name-pills{ display:flex; flex-wrap:wrap; gap:4px; }
+.name-pill{ border:1px solid ${ud0.color}; border-radius:9px; padding:1px 8px; font-size:11px; font-weight:600; }
+.notes-body{ font-size:11px; line-height:1.45; white-space:pre-wrap; border-left:3px solid ${ud0.color}; padding-left:7px; }
+.duties-strip{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; break-inside:avoid; }
+.duties-label{ font-size:10px; font-weight:800; letter-spacing:1px; text-transform:uppercase; margin-bottom:2px; }
+.duties-block,.weekly-block{ border:1px solid #bbb; border-radius:5px; padding:4px 7px; font-size:10px; }
+.duty-row:not(:last-child){ border-bottom:1px solid #ddd; padding-bottom:2px; margin-bottom:2px; }
+.duty-title{ font-weight:700; }
+.duty-assign{ color:#444; margin-left:4px; }
+.wd-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+.wd-cell{ border:1px solid #ccc; border-radius:3px; padding:1px 3px; text-align:center; }
+.wd-today{ background:${ud0.color}; border-color:${ud0.color}; }
+.wd-today .wd-dow,.wd-today .wd-val{ color:#fff; }
+.wd-dow{ font-size:7px; font-weight:800; text-transform:uppercase; color:#555; }
+.wd-val{ font-size:8px; font-weight:600; word-break:break-word; min-height:10px; }
+.wd-empty{ color:#bbb; }
+/* the notes area takes whatever page is left, ruled like paper */
+.notes-area{ flex:1; min-height:200px; margin-top:8px; display:flex; flex-direction:column; border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; }
+.notes-area-hdr{ background:${ud0.bg}; border-bottom:1.5px solid ${ud0.color}; padding:3px 8px; font-size:10px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; color:${ud0.text}; }
+.notes-lines{ flex:1; background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 23px, #c9c9c9 23px, #c9c9c9 24px); }
+.page-footer{ margin-top:5px; display:flex; justify-content:space-between; font-size:8px; color:#888; }
+@page{ margin:1in; size:letter portrait; }
+@media print{ body{ min-height:calc(11in - 2in - 2px); -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 </style>
 </head>
 <body>
@@ -530,12 +337,15 @@ body{
   </div>
 </div>
 
-${count > 0 && certSummary ? `<div class="cert-strip">${certSummary}</div>` : ""}
 ${apparatusHtml}
 ${unassignedHtml}
 ${daysOffHtml}
 ${notesHtml}
 ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div></div>"}${weeklyHtml || "<div></div>"}</div>` : ""}
+
+
+
+<div class="notes-area"><div class="notes-area-hdr">Notes</div><div class="notes-lines"></div></div>
 
 <div class="page-footer">
   <span>Huber Heights Division of Fire &nbsp;·&nbsp; Daily Staffing</span>
