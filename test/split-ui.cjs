@@ -131,6 +131,15 @@ const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
   await ins[0].type("Officer"); await ins[1].type("Driver");
   await clickText("^Save$"); await sleep(300);
   ok(await page.evaluate(() => !!document.querySelector('[data-rig-card="Rescue 22"]')), "a rig can be added on the Apparatus tab");
+  // reorder rigs: move Rescue 22 (last) earlier, check saved order, then back
+  const order22 = () => page.evaluate(() => JSON.parse(localStorage.getItem("hhfd_v3_stations")).find((x) => x.id === "s22").units.map((u) => u.label));
+  const o0 = await order22();
+  ok(o0[o0.length - 1] === "Rescue 22" && await page.evaluate(() => document.querySelector('[data-rig-later="Rescue 22"]').disabled), "last rig has no 'later' arrow: " + o0.join(","));
+  await page.evaluate(() => document.querySelector('[data-rig-earlier="Rescue 22"]').click()); await sleep(250);
+  const o1 = await order22();
+  ok(o1[o1.length - 2] === "Rescue 22" && o1.length === o0.length, "moving earlier swaps it with the rig before: " + o1.join(","));
+  await page.evaluate(() => document.querySelector('[data-rig-later="Rescue 22"]').click()); await sleep(250);
+  ok(JSON.stringify(await order22()) === JSON.stringify(o0), "moving later puts it back");
   // remove the rig on the Apparatus tab (it asks first, and it is kept so it can be restored)
   await page.evaluate(() => [...document.querySelectorAll("nav.hdr-nav button")].find((x) => /Apparatus/.test(x.innerText)).click()); await sleep(300);
   await page.evaluate(() => { const card = document.querySelector('[data-rig-card="Rescue 22"]'); [...card.querySelectorAll("button")].find((b) => b.innerText.trim() === "✕").click(); }); await sleep(200);

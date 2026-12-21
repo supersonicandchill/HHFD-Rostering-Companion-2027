@@ -28,6 +28,16 @@ function StationsTab({ stations, setStations }) {
     });
     setStations(next); setEditUnit(null);
   }
+  // Move a rig one place earlier (-1) or later (+1) inside its station. Today, Planner, Rotations and the printout all follow this order.
+  function moveUnit(stId,uid2,dir) {
+    setStations(stations.map(s=>{
+      if(s.id!==stId) return s;
+      const i=s.units.findIndex(u=>u.id===uid2), j=i+dir;
+      if(i<0||j<0||j>=s.units.length) return s;
+      const units=[...s.units]; [units[i],units[j]]=[units[j],units[i]];
+      return {...s,units};
+    }));
+  }
   function delUnit(stId,uid2) {
     const st=stations.find(s=>s.id===stId), un=st?.units.find(u=>u.id===uid2);
     if(st&&un) setRemoved(pushRemoved({kind:"unit",stId,stLabel:st.label,unit:un}));
@@ -64,13 +74,15 @@ function StationsTab({ stations, setStations }) {
               <Btn onClick={()=>setConfirm({type:"station",id:st.id,label:st.label})} variant="danger" size="sm">✕</Btn>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(230px,1fr))",gap:8}}>
-              {st.units.map(unit=>(
+              {st.units.map((unit,ui)=>(
                 <div key={unit.id} data-rig-card={unit.label} style={{background:C.bg1,border:`1px solid ${C.border}`,borderRadius:8,padding:10}}>
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
                     <span style={{fontWeight:700,fontSize:12}}>{unit.label}</span>
                     <div style={{display:"flex",gap:5}}>
+                      <Btn data-rig-earlier={unit.label} aria-label={`Move ${unit.label} earlier`} disabled={ui===0} onClick={()=>moveUnit(st.id,unit.id,-1)} variant="secondary" size="sm">◂</Btn>
+                      <Btn data-rig-later={unit.label} aria-label={`Move ${unit.label} later`} disabled={ui===st.units.length-1} onClick={()=>moveUnit(st.id,unit.id,1)} variant="secondary" size="sm">▸</Btn>
                       <Btn onClick={()=>setEditUnit({stId:st.id,unit:{...unit,slots:unit.slots.map(s=>({...s}))}})} variant="secondary" size="sm">✎</Btn>
-                      <Btn onClick={()=>setConfirm({type:"unit",stId:st.id,unitId:unit.id,label:unit.label})} variant="danger" size="sm">✕</Btn>
+                      <Btn onClick={()=>setConfirm({type:"unit",stId:st.id,unitId:unit.id,label:unit.label})} variant="danger" size="sm" style={{marginLeft:14}}>✕</Btn>
                     </div>
                   </div>
                   <div style={{fontSize:10,color:C.textMuted,marginBottom:6}}>
