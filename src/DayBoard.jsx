@@ -198,16 +198,6 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
       </div>`;
     });
 
-    // Unassigned — clean pill list
-    let unassignedHtml = "";
-    if (availableList.length && RULES.print?.unassigned !== false) {
-      const pills = availableList.map(e => `<span class="name-pill">${escapeHtml(e.name)}</span>`).join("");
-      unassignedHtml = `<div class="bottom-section">
-        <div class="bottom-label">Float Bullpen &nbsp;<span class="bottom-count">${availableList.length}</span></div>
-        <div class="name-pills">${pills}</div>
-      </div>`;
-    }
-
     // Days off: people on this shift who are marked off on the Roster. The flag has no dates, so it is only
     // printed for TODAY's sheet (on another date it could be wrong).
     let daysOffHtml = "";
@@ -251,14 +241,10 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
       weeklyHtml = `<div class="weekly-block"><div class="duties-label">📅 Weekly Duties</div><div class="wd-grid">${cells}</div></div>`;
     }
 
-    // Notes
-    let notesHtml = "";
+    // Shift notes print at the top of the Notes box; the rest of the box stays blank for handwriting
+    let shiftNotesInBox = "";
     if (notes && notes.trim() && RULES.print?.notes !== false) {
-      const safe = notes.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-      notesHtml = `<div class="bottom-section">
-        <div class="bottom-label">Shift Notes</div>
-        <div class="notes-body">${safe}</div>
-      </div>`;
+      shiftNotesInBox = `<div class="notes-typed">${escapeHtml(notes)}</div>`;
     }
 
     const h = `<!DOCTYPE html>
@@ -314,6 +300,7 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-he
 /* the notes area takes whatever page is left, ruled like paper */
 .notes-area{ flex:1; min-height:200px; margin-top:8px; display:flex; flex-direction:column; border:1.5px solid ${ud0.color}; border-radius:5px; overflow:hidden; }
 .notes-area-hdr{ background:${ud0.bg}; border-bottom:1.5px solid ${ud0.color}; padding:3px 8px; font-size:10px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; color:${ud0.text}; }
+.notes-typed{ font-size:11px; line-height:24px; white-space:pre-wrap; padding:0 8px; }
 .notes-lines{ flex:1; background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 23px, #c9c9c9 23px, #c9c9c9 24px); }
 .page-footer{ margin-top:5px; display:flex; justify-content:space-between; font-size:8px; color:#888; }
 @page{ margin:1in; size:letter portrait; }
@@ -338,14 +325,12 @@ body{ font-family:Arial,Helvetica,sans-serif; color:#111; font-size:12px; min-he
 </div>
 
 ${apparatusHtml}
-${unassignedHtml}
 ${daysOffHtml}
-${notesHtml}
 ${(dutiesHtml || weeklyHtml) ? `<div class="duties-strip">${dutiesHtml || "<div></div>"}${weeklyHtml || "<div></div>"}</div>` : ""}
 
 
 
-<div class="notes-area"><div class="notes-area-hdr">Notes</div><div class="notes-lines"></div></div>
+<div class="notes-area"><div class="notes-area-hdr">Notes</div><div class="notes-lines">${shiftNotesInBox}</div></div>
 
 <div class="page-footer">
   <span>Huber Heights Division of Fire &nbsp;·&nbsp; Daily Staffing</span>
