@@ -23,3 +23,7 @@ One online copy of the roster, rotations and each unit's board, with a view pass
 - Names and badge numbers then live in that project, not in this repo.
 - Tested two ways: against a stand-in for Supabase's REST layer running this SQL on a real Postgres engine, and (2026-12-18) against the real Supabase project: an empty device loaded the shared copy through a view-only link, a wrong passcode was refused, a view-only write was refused, and direct table access was refused. Not tested: a real iPad, iPhone or Android device.
 - Install size: the app shell (about 0.5 MB) is cached on first visit. The help PDFs and the spreadsheet reader are cached the first time they are used, then work offline.
+
+## Going back to the previous build
+Every deploy can be undone with one command block, because each new build is added on top and the old one stays in the history.
+See `docs/ROLLBACK.md`.

@@ -24,7 +24,9 @@ export const SECTIONS = [
     quick: ["Drag a name onto a seat. On a touch screen, press and hold the name first.", "Or tap a seat and pick from the list of people who qualify.", "A seat that needs a cert won't take someone without it."],
     full: [
       "Drag a name from the roster list onto a seat. On an iPad, iPhone or Android, press and hold on the name for a moment, then drag. Dropping on a filled seat replaces that person.",
-      "If dragging is awkward, tap any seat. A list opens showing only the people who qualify for that seat. Tap one.",
+      "While you drag on a touch screen, hold the name near the top or bottom of the screen and the page scrolls by itself. Move back toward the middle to slow down, then drop on the seat.",
+      "If dragging is awkward, tap any seat. A list opens showing only the people who qualify for that seat. Tap one. Each name shows where that person already sits (📌) or that they are still waiting for a seat (⏳).",
+      "To mark a seat as a trade, overtime or swap, tap the seat and pick Trade, OT or Swap under Mark this seat today. The mark shows beside the name and on the printout. It goes away on its own if someone else takes the seat. Tap the same mark again to remove it.",
       "Seats can require a certification (paramedic, officer, operator, tillerman). The app refuses a drop that doesn't qualify. A paramedic counts as an EMT, and a second FFIC counts as an officer, unless you turn those rules off in Under the Hood.",
       "Mark people out (vacation, sick and so on) on the Roster tab. Absent people cannot be put on duty or seated by hand.",
     ],
