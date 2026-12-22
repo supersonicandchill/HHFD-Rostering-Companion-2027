@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { polyfill } from "mobile-drag-drop";
-import { scrollBehaviourDragImageTranslateOverride } from "mobile-drag-drop/scroll-behaviour";
+import { pageAutoScroll } from "./lib/autoscroll.js";
 import "mobile-drag-drop/default.css";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App.jsx";
@@ -18,7 +18,10 @@ function findDraggable(e) {
   }
   return undefined;
 }
-polyfill({ dragImageTranslateOverride: scrollBehaviourDragImageTranslateOverride, holdToDrag: 200, tryFindDraggableTarget: findDraggable });
+// The library's own elementFromPoint returns undefined (not null) when the finger is outside the visible page; the
+// library then sends a drag event to "undefined", throws inside its loop and freezes the drag with the copy stuck on screen.
+const elementFromPoint = (x, y) => document.elementFromPoint(x, y) || null;
+polyfill({ dragImageTranslateOverride: pageAutoScroll, holdToDrag: 200, tryFindDraggableTarget: findDraggable, elementFromPoint });
 window.addEventListener("touchmove", () => {}, { passive: false }); // iOS Safari needs this
 
 registerSW({ immediate: true }); // makes the app work offline after the first load

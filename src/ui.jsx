@@ -20,6 +20,9 @@ export const C = {
 export const GLOBAL_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 html { color-scheme: light only !important; background: #F5F4EF !important; }
+/* Touch drag: the library first drops the dragged copy half its own width too far right, which made the page wider than the phone, so the browser zoomed out and jumped the scroll (the dragged name then sat far from the finger). Clipping sideways overflow, with body as the anchor for the copy, stops that. */
+html, body { overflow-x: clip; }
+body { position: relative; }
 body { margin: 0; background: #F5F4EF !important; color: #1A1A2E; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
 button, input, select, textarea { font-family: inherit; }
 @keyframes fadeSlideIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
