@@ -157,7 +157,7 @@ function PlannerTab({ roster, stations, plannerDays, setPlannerDays, anchor, set
                 <span style={{fontSize:10,fontWeight:800,color:ud?.text,background:ud?.color+"30",
                   border:`1px solid ${ud?.border}`,borderRadius:4,padding:"2px 6px"}}>{ud?.label}</span>
                 {hasData
-                  ? <span style={{fontSize:10,fontWeight:700,color:countOK?C.green:C.amber}}>{fmtCount(dn)} on duty</span>
+                  ? <><span style={{fontSize:10,fontWeight:700,color:countOK?C.green:C.amber}}>{fmtCount(dn)} on duty</span>{dn<tMin && <span data-short-count="1" style={{fontSize:9,fontWeight:800,color:C.amber}}>{fmtCount(tMin-dn)} short</span>}</>
                   : <span style={{fontSize:10,color:C.textMuted}}>tap to plan</span>}
                 {hasNotes && <span style={{fontSize:9,color:C.accentHov}}>📝</span>}
               </div>

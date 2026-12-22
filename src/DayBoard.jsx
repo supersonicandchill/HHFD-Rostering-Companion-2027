@@ -5,6 +5,7 @@ import { C, Btn, base, SectionTitle, CertChips, UnitBadge, AbsenceBadge, Modal, 
 
 import { rotationAssignFor, applyRotation, wouldReplace } from "./lib/rotation.js";
 import { dutyCount, bullpenList, addToDuty, sendToBullpen, removeFromDuty, toggleFloat, moveFloat, cycleHalf, halfLabel, fillFromFloats, fmtCount, seatedIds, normalizeSplit, splitSeat, unsplitSeat, setSecondRider, clearSecondRider, setSplitNote } from "./lib/bullpen.js";
+import { SEAT_TAGS, tagLabel, placementMap, seatTagOf, setSeatTag, pruneTags } from "./lib/placement.js";
 import { getLogoSync } from "./lib/logo.js";
 // Did the drag really leave this zone? The touch-drag library does not set relatedTarget, so fall back to the pointer position.
 // (Clearing the hover on every move between child elements made the drop flicker and fail on touch screens.)
@@ -20,7 +21,7 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
   const dragEmpId = useRef(null);
   const [dragOver, setDragOver] = useState(null);
 
-  const onChange = (d)=>onChangeRaw(normalizeSplit(d));
+  const onChange = (d)=>onChangeRaw(pruneTags(normalizeSplit(d)));
   const { onDuty: onDutyIds, assignments, notes } = dayState;
   const splitMap = dayState.split || {};
   const tMin = thresholds?.min ?? 16;
@@ -28,6 +29,7 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
 
   const slotMeta      = useMemo(()=>buildSlotMeta(stations),[stations]);
   const assignedSet   = useMemo(()=>seatedIds(normalizeSplit(dayState)),[dayState]);
+  const placeOf       = useMemo(()=>placementMap(normalizeSplit(dayState), stations),[dayState,stations]);
   const onDutyList    = useMemo(()=>roster.filter(e=>onDutyIds.includes(e.id)),[roster,onDutyIds]);
   // The Float Bullpen: on duty, not seated. It counts toward staffing, same as seated people.
   const availableList = useMemo(()=>bullpenList(dayState, roster),[dayState,roster]);
@@ -179,7 +181,8 @@ function DayBoard({ roster, stations, dayState, onChange: onChangeRaw, shiftUnit
           const emp = roster.find(e => e.id === assignments[sl.id]);
           const spx = emp ? (dayState.split||{})[sl.id] : null;
           const emp2x = spx?.id2 ? roster.find(e => e.id === spx.id2) : null;
-          const displayName = emp ? escapeHtml(emp.name) + (spx ? " / " + (emp2x ? escapeHtml(emp2x.name) : "(2nd rider open)") : "") + (spx && spx.note ? `<div style="font-size:8px;color:#555">${escapeHtml(spx.note)}</div>` : "") : "";
+          const printTag = emp ? seatTagOf(dayState, sl.id) : null;
+          const displayName = emp ? escapeHtml(emp.name) + (printTag ? ` <span style="font-size:8px;font-weight:700">[${escapeHtml(tagLabel(printTag))}]</span>` : "") + (spx ? " / " + (emp2x ? escapeHtml(emp2x.name) : "(2nd rider open)") : "") + (spx && spx.note ? `<div style="font-size:8px;color:#555">${escapeHtml(spx.note)}</div>` : "") : "";
           rows += `<tr class="${emp?'filled':'open-row'}">
             <td class="pos-label">${escapeHtml(sl.label)}</td>
             <td class="pos-name">${displayName || '<span class="dash">—</span>'}</td>
@@ -449,6 +452,9 @@ window.onload=()=>{
             letterSpacing:1.2, marginBottom:9 }}>
             Roster <span style={{ color:C.textMuted, fontWeight:400 }}>— click ✓ or drag to board</span>
           </div>
+          <div data-roster-summary="1" style={{ fontSize:11, color:C.textSub, marginBottom:8 }}>
+            {onDutyList.length} on duty · {onDutyList.filter(e=>placeOf[e.id]).length} seated · {availableList.length} waiting for a seat
+          </div>
           <input style={{ ...base.input, marginBottom:9 }} placeholder="Search name…"
             value={rosterQ} onChange={e=>setRosterQ(e.target.value)}/>
           <div style={{ fontSize:9, fontWeight:800, color:C.textMuted, textTransform:"uppercase",
@@ -476,7 +482,7 @@ window.onload=()=>{
               const absent   = !!emp.absence;
               const ud       = unitDef(emp.unit);
               return (
-                <div key={emp.id}
+                <div key={emp.id} data-roster-row={emp.id}
                   draggable={!absent}
                   onDragStart={ev=>onDragStart(ev,emp.id)}
                   onDragEnd={onDragEnd}
@@ -496,6 +502,7 @@ window.onload=()=>{
                     <div style={{ marginTop:3 }}>
                       {absent ? <AbsenceBadge absKey={emp.absence}/> : <CertChips certs={emp.certs} secondaryFFIC={emp.secondaryFFIC}/>}
                     </div>
+                    {!absent && onDuty && <div data-placed-at={emp.id} style={{ marginTop:3, fontSize:10, fontWeight:700, color:placeOf[emp.id]?C.navy:C.amber }}>{placeOf[emp.id] ? `📌 ${placeOf[emp.id]}` : "⏳ waiting for a seat"}</div>}
                   </div>
                   <div style={{ display:"flex", gap:4, alignItems:"center", flexShrink:0 }}>
                     {ud && !absent && <UnitBadge unitKey={emp.unit} small/>}
@@ -648,6 +655,7 @@ window.onload=()=>{
                                     {(()=>{ const warn = emp.absence ? `Absent: ${absenceDef(emp.absence)?.label||emp.absence}` : (slot.requiredCert && !meetsReq(emp, slot.requiredCert) ? `Lacks ${cd?.label||slot.requiredCert}` : null);
                                       return warn ? <span title={warn} data-seat-warning="1" style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.amber, background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:5, padding:"1px 5px" }}>⚠ {warn}</span> : null; })()}
                                     {halfMap[emp.id] && !sp && <span data-half-tag="1" style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.amber, background:C.amberDim, border:`1px solid ${C.amberBorder}`, borderRadius:5, padding:"1px 5px" }}>{halfLabel(halfMap[emp.id])}</span>}
+                                    {seatTagOf(dayState, slot.id) && <span data-seat-tag={slot.id} style={{ flexShrink:0, fontSize:10, fontWeight:800, color:C.navy, background:C.bg3||C.bg2, border:`1px solid ${C.borderHi}`, borderRadius:5, padding:"1px 5px" }}>{tagLabel(seatTagOf(dayState, slot.id))}</span>}
                                   </div>
                                 ) : (
                                   <span style={{ position:"relative", fontSize:11, color: hovering ? C.navy : C.textMuted,
@@ -706,7 +714,7 @@ window.onload=()=>{
       </div>
 
       {picker && (
-        <SlotPicker picker={picker} roster={roster} onDutyIds={onDutyIds} assignedSet={assignedSet}
+        <SlotPicker picker={picker} roster={roster} onDutyIds={onDutyIds} assignedSet={assignedSet} placeOf={placeOf} currentTag={picker.second?null:seatTagOf(dayState,picker.slotId)} onTag={(t)=>{ onChange(setSeatTag(dayState,picker.slotId,t)); setPicker(null); }}
           onClose={()=>setPicker(null)}
           onPick={(empId)=>{ if(picker.second) setSecondRider0(empId); else assignToSlot(empId, picker.slotId, picker.slot); setPicker(null); }}
           onClear={picker.second ? (picker.empId ? ()=>{ onChange(clearSecondRider(dayState, picker.slotId)); setPicker(null); } : null)
@@ -749,7 +757,7 @@ window.onload=()=>{
 }
 
 // Tap-to-assign: the touch-friendly twin of drag & drop.
-function SlotPicker({ picker, roster, onDutyIds, assignedSet, onPick, onClear, onClose }) {
+function SlotPicker({ picker, roster, onDutyIds, assignedSet, placeOf, currentTag, onTag, onPick, onClear, onClose }) {
   const [all, setAll] = useState(false);
   const [q, setQ] = useState("");
   let list = roster.filter(e=>!e.absence && meetsReq(e, picker.slot.requiredCert));
@@ -771,19 +779,30 @@ function SlotPicker({ picker, roster, onDutyIds, assignedSet, onPick, onClear, o
         {list.map(e=>{
           const ud = unitDef(e.unit);
           return (
-            <button key={e.id} onClick={()=>onPick(e.id)}
+            <button key={e.id} data-pick={e.id} onClick={()=>onPick(e.id)}
               style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 11px", borderRadius:8, cursor:"pointer",
                 background:C.bg1, border:`1px solid ${e.id===picker.empId?C.accent:C.border}`, textAlign:"left" }}>
               {ud && <div style={{ width:3, height:22, borderRadius:2, background:ud.color }}/>}
               <span style={{ flex:1, fontSize:14, fontWeight:700, color:C.text }}>{e.name}
                 <span style={{ fontSize:10, fontWeight:600, color:C.textMuted, marginLeft:6 }}>{e.rank}</span></span>
-              {assignedSet.has(e.id) && <span style={{ fontSize:10, color:C.textMuted }}>📌 seated</span>}
+              {assignedSet.has(e.id)
+                ? <span data-picker-place={e.id} style={{ fontSize:10, color:C.textMuted, textAlign:"right" }}>📌 {placeOf?.[e.id] || "seated"}</span>
+                : onDutyIds.includes(e.id) && <span data-picker-place={e.id} style={{ fontSize:10, color:C.amber }}>⏳ waiting</span>}
               {!onDutyIds.includes(e.id) && <span style={{ fontSize:10, color:C.amber }}>off board</span>}
             </button>
           );
         })}
         {list.length===0 && <div style={{ color:C.textMuted, fontSize:13, padding:"14px 0", textAlign:"center" }}>Nobody qualifies{all?"":" on duty. Try Whole roster."}</div>}
       </div>
+      {picker.empId && !picker.second && (
+        <div data-tag-row="1" style={{ marginTop:12 }}>
+          <div style={{ fontSize:11, fontWeight:800, color:C.textMuted, textTransform:"uppercase", letterSpacing:1, marginBottom:5 }}>Mark this seat today</div>
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+            {SEAT_TAGS.map(t=><FilterPill key={t.key} label={t.label} active={currentTag===t.key} color={C.navy} onClick={()=>onTag(currentTag===t.key?null:t.key)}/>)}
+            {currentTag && <FilterPill label="No mark" active={false} color={C.navy} onClick={()=>onTag(null)}/>}
+          </div>
+        </div>
+      )}
       <div style={{ display:"flex", gap:8, justifyContent:"flex-end", marginTop:14 }}>
         {onClear && <Btn onClick={onClear} variant="danger">Clear seat</Btn>}
         <Btn onClick={onClose} variant="ghost">Cancel</Btn>
