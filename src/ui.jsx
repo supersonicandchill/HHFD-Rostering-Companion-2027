@@ -37,6 +37,15 @@ input:focus, textarea:focus, select:focus { border-color:#D4860B !important; box
   .board-right { order: 1; }  /* on phones the apparatus board comes first, the roster list second */
   .board-left  { order: 2; }
 }
+/* Touch screens only (phone, iPad): fingers need about 44px targets. Mouse layouts are untouched. */
+@media (pointer: coarse) {
+  button, select { min-height: 44px !important; box-sizing: border-box; }
+  button { min-width: 44px !important; }
+  input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; box-sizing: border-box; }
+  [data-seat] { min-height: 44px !important; box-sizing: border-box; }
+  /* keep the remove-from-duty X a clear gap away from the float and half-shift buttons */
+  [data-offduty-btn] { margin-left: 12px !important; }
+}
 /* Tabs need ~960px beside the status pills; below that the tab row gets its own line */
 @media (max-width: 1200px) {
   .hdr { flex-wrap: wrap !important; padding-top: 8px !important; }
