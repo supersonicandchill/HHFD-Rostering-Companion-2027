@@ -68,3 +68,17 @@ export function pageAutoScroll(event, c) {
   coords = { x: c.x, y: c.y };
   if (!raf && scrollStep(coords.y, visibleTop(), window.innerHeight)) raf = requestAnimationFrame(tick);
 }
+
+// Mouse (laptop / desktop) drag. A mouse drag is the browser's own drag and drop, which never calls the touch
+// library, so the code above never ran for it and the page did not scroll while a name was held near an edge.
+// The browser keeps firing "dragover" while a name is held, so read the pointer from that. Only real browser events
+// count (isTrusted); the touch library fires its own pretend dragover events, and those already go through
+// pageAutoScroll, so counting them here would scroll twice.
+export function installMouseAutoScroll(doc = document) {
+  doc.addEventListener("dragover", (e) => {
+    if (!e.isTrusted) return;
+    coords = { x: e.clientX, y: e.clientY };
+    if (!raf && scrollStep(coords.y, visibleTop(), window.innerHeight)) raf = requestAnimationFrame(tick);
+  }, true);
+  for (const type of ["dragend", "drop"]) doc.addEventListener(type, (e) => { if (e.isTrusted) stop(); }, true);
+}

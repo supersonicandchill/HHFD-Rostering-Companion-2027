@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { polyfill } from "mobile-drag-drop";
-import { pageAutoScroll } from "./lib/autoscroll.js";
+import { pageAutoScroll, installMouseAutoScroll } from "./lib/autoscroll.js";
 import "mobile-drag-drop/default.css";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App.jsx";
@@ -22,6 +22,7 @@ function findDraggable(e) {
 // library then sends a drag event to "undefined", throws inside its loop and freezes the drag with the copy stuck on screen.
 const elementFromPoint = (x, y) => document.elementFromPoint(x, y) || null;
 polyfill({ dragImageTranslateOverride: pageAutoScroll, holdToDrag: 200, tryFindDraggableTarget: findDraggable, elementFromPoint });
+installMouseAutoScroll(); // mouse drags: scroll the page when a name is held near the top or bottom
 window.addEventListener("touchmove", () => {}, { passive: false }); // iOS Safari needs this
 
 registerSW({ immediate: true }); // makes the app work offline after the first load
